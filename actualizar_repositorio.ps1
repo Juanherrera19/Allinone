@@ -178,7 +178,18 @@ if ($remotoTieneRama) {
 }
 
 Write-Paso "Subiendo a GitHub"
-Invoke-Git push -u origin $Rama
+$salidaPush = @(& git push -u origin $Rama 2>&1 | ForEach-Object { "$_" })
+$codigoPush = $LASTEXITCODE
+$salidaPush | ForEach-Object { Write-Host $_ }
+if ($codigoPush -ne 0) {
+  if (($salidaPush -join "`n") -match 'without .workflow. scope') {
+    Stop-Script ("GitHub no deja subir cambios en .github/workflows/ con el token de este equipo: le falta el permiso 'workflow'.`n" +
+      "  1. En GitHub ve a Settings > Developer settings > Personal access tokens y edita el token que usa este equipo.`n" +
+      "  2. Marca el permiso 'workflow' (en tokens fine-grained: 'Workflows: Read and write') y guarda.`n" +
+      "  3. Vuelve a ejecutar este script: el commit ya quedó guardado en el equipo y se sube tal cual.")
+  }
+  Stop-Script "GitHub rechazó la subida. Lee su mensaje justo arriba. El commit quedó guardado en el equipo; al volver a ejecutar este script se intenta subir de nuevo."
+}
 
 $hash = (& git rev-parse --short HEAD)
 Write-Host "`nListo. Commit $hash subido a $urlRemoto (rama $Rama)." -ForegroundColor Green
