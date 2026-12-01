@@ -1124,6 +1124,17 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
 
       .nominacion-icono{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
+      /* Asunto y destinatario del correo, cada uno con su botón de copiar (solo icono) */
+      .nominacion-datos-correo{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;align-items:center;margin-top:12px;padding:10px 12px;border:1px solid #e6e9ed;border-radius:6px;background:#fbfcfd;font-size:14px}
+
+      .nominacion-dato-etiqueta{font-weight:600;color:#5b6b7c}
+
+      .nominacion-dato-valor{overflow-wrap:anywhere;color:#0b2340}
+
+      .nominacion-datos-correo .nominacion-copiar{margin-left:0;padding:7px}
+
+      .nominacion-datos-correo .nominacion-icono{width:16px;height:16px}
+
       @media (max-width:480px){
 
         #nominacion-tool .nominacion-grid{grid-template-columns:1fr}
@@ -3495,6 +3506,22 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
             <h3>Paso 1 · Nominación a CNE</h3>
 
             <div class="muted">Los 21.600 MBTU con su reparto, para el día de gas de arriba. No hay nada que digitar.</div>
+
+            <div class="nominacion-datos-correo">
+
+              <span class="nominacion-dato-etiqueta">Asunto</span>
+
+              <span class="nominacion-dato-valor" id="nominacion-asunto-inicial">Nominación a CNE</span>
+
+              <button type="button" class="btn nominacion-copiar nominacion-copiar-dato" data-copiar="nominacion-asunto-inicial" aria-label="Copiar asunto" title="Copiar asunto"><svg class="nominacion-icono icono-copiar" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><svg class="nominacion-icono icono-listo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+
+              <span class="nominacion-dato-etiqueta">Destinatario</span>
+
+              <span class="nominacion-dato-valor" id="nominacion-destinatario-inicial">comercializacion@canacolenergy.com</span>
+
+              <button type="button" class="btn nominacion-copiar nominacion-copiar-dato" data-copiar="nominacion-destinatario-inicial" aria-label="Copiar destinatario" title="Copiar destinatario"><svg class="nominacion-icono icono-copiar" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><svg class="nominacion-icono icono-listo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+
+            </div>
 
             <div class="nominacion-acciones">
 
@@ -8484,6 +8511,23 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
           nominacionAvisarCopia('inicial', await nominacionCopiarHtml(nominacionCorreoHtml(correo), nominacionCorreoTexto(correo)), 'pégalo en el correo a CNE.');
 
         });
+
+
+
+        // Asunto y destinatario: copian el texto que se ve al lado del botón
+        tool.querySelectorAll('.nominacion-copiar-dato').forEach(boton=>boton.addEventListener('click', async ()=>{
+
+          const valor = document.getElementById(boton.dataset.copiar).textContent.trim();
+
+          if(!await copyTextToClipboard(valor)){ flash(document.getElementById('nominacion-status-inicial'), 'No se pudo copiar.', 'error'); return; }
+
+          clearTimeout(boton._copiadoTimer);
+
+          boton.classList.add('copiado');
+
+          boton._copiadoTimer = setTimeout(()=>boton.classList.remove('copiado'), 2500);
+
+        }));
 
 
 
