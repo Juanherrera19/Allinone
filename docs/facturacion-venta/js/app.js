@@ -1961,36 +1961,35 @@ function handleDropdownSelectionChange(type) {
   const listEl = document.getElementById(`listDropdown${type}`);
   if (!listEl) return;
 
+  // Se leen todas las casillas, también las ocultas: ocultar una opción no cambia la selección
   const checkboxes = listEl.querySelectorAll('input[type="checkbox"]');
-  const total = checkboxes.length;
-  let checkedCount = 0;
+  const selectedSet = getSelectedSetForDropdown(type);
+  if (!selectedSet) return;
+  selectedSet.clear();
+  checkboxes.forEach(cb => { if (cb.checked) selectedSet.add(cb.value); });
 
-  if (type === 'Anios') {
-    selectedYears.clear();
-    checkboxes.forEach(cb => { if (cb.checked) { selectedYears.add(cb.value); checkedCount++; } });
-  } else if (type === 'Meses') {
-    selectedMonths.clear();
-    checkboxes.forEach(cb => { if (cb.checked) { selectedMonths.add(cb.value); checkedCount++; } });
-  } else if (type === 'Clientes') {
-    selectedClients.clear();
-    checkboxes.forEach(cb => { if (cb.checked) { selectedClients.add(cb.value); checkedCount++; } });
-  } else if (type === 'Contratos') {
-    selectedContracts.clear();
-    checkboxes.forEach(cb => { if (cb.checked) { selectedContracts.add(cb.value); checkedCount++; } });
-  } else if (type === 'Conceptos') {
-    selectedConcepts.clear();
-    checkboxes.forEach(cb => { if (cb.checked) { selectedConcepts.add(cb.value); checkedCount++; } });
-  }
-
-  const labelEl = document.getElementById(`labelDropdown${type}`);
-  const titleName = DROPDOWN_DISPLAY_NAMES[type] || type;
-  if (labelEl) {
-    if (checkedCount === total) labelEl.textContent = `${titleName}: Todos`;
-    else if (checkedCount === 0) labelEl.textContent = `${titleName}: Ninguno`;
-    else labelEl.textContent = `${titleName} (${checkedCount} de ${total})`;
-  }
-
+  // applyFilters recalcula las opciones visibles, los conteos y el texto del botón
   applyFilters();
+}
+
+function getSelectedSetForDropdown(type) {
+  return {
+    Anios: selectedYears,
+    Meses: selectedMonths,
+    Clientes: selectedClients,
+    Contratos: selectedContracts,
+    Conceptos: selectedConcepts
+  }[type] || null;
+}
+
+function getAvailableListForDropdown(type) {
+  return {
+    Anios: availableYears,
+    Meses: availableMonths,
+    Clientes: availableClients,
+    Contratos: availableContracts,
+    Conceptos: availableConcepts
+  }[type] || [];
 }
 
 function populateFilterOptions() {
@@ -2118,7 +2117,7 @@ function renderDropdownItems(type, items, selectedSet) {
     rowEl.innerHTML = `
       <input type="checkbox" value="${escapeHtml(itemVal)}" ${isChecked ? 'checked' : ''} onchange="handleDropdownSelectionChange('${type}')" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0">
       <span class="truncate flex-1 font-medium text-slate-800" title="${escapeHtml(itemLabel)}">${escapeHtml(itemLabel)}</span>
-      <span class="text-[10px] text-slate-400 font-mono shrink-0">(${item.count})</span>
+      <span class="dropdown-item-count text-[10px] text-slate-400 font-mono shrink-0">(${item.count})</span>
     `;
     listEl.appendChild(rowEl);
   });
@@ -2126,74 +2125,82 @@ function renderDropdownItems(type, items, selectedSet) {
   if (labelEl) labelEl.textContent = `${titleName}: Todos`;
 }
 
+const FILTER_MONTH_NAMES = [
+  'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
+  'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'
+];
+
+function getRowFilterYear(r) {
+  const parts = (r['FECHA FACTURA'] || '').split('/');
+  return parts.length === 3 ? parts[2].trim() : '';
+}
+
+// Meses a los que pertenece una fila: el mes de la fecha de la factura y el mes del PERIODO
+// (es la misma regla del filtro de meses: una factura del 04/11 por OCTUBRE aparece en ambos)
+function getRowFilterMonths(r) {
+  const parts = (r['FECHA FACTURA'] || '').split('/');
+  const months = new Set();
+  const rowMonthNum = parts.length === 3 ? parseInt(parts[1], 10) : 0;
+  if (rowMonthNum >= 1 && rowMonthNum <= 12) months.add(String(rowMonthNum));
+  const periodoStr = (r['PERIODO'] || '').toUpperCase();
+  FILTER_MONTH_NAMES.forEach((name, i) => {
+    if (periodoStr.includes(name)) months.add(String(i + 1));
+  });
+  return Array.from(months);
+}
+
+// Valores de cada filtro desplegable que tiene una fila
+const FILTER_ROW_VALUES = {
+  Anios: r => [getRowFilterYear(r)],
+  Meses: r => getRowFilterMonths(r),
+  Clientes: r => [(r['CLIENTE'] || '').trim()],
+  Contratos: r => [(r['CONTRATO'] || '').trim()],
+  Conceptos: r => [(r['CONCEPTO'] || '').trim()]
+};
+
+// Un filtro de selección múltiple no restringe nada si están marcadas todas sus opciones
+function passesMultiSelectFilter(type, rowValues) {
+  const available = getAvailableListForDropdown(type);
+  const selected = getSelectedSetForDropdown(type);
+  if (available.length === 0) return true;
+  if (selected.size === 0) return false;
+  if (selected.size >= available.length) return true;
+  return rowValues.some(v => selected.has(v));
+}
+
+function getFilterContext() {
+  return {
+    fDesde: document.getElementById('filterFechaDesde') ? document.getElementById('filterFechaDesde').value : '',
+    fHasta: document.getElementById('filterFechaHasta') ? document.getElementById('filterFechaHasta').value : ''
+  };
+}
+
+// ¿La fila pasa todos los filtros? skipType deja por fuera uno de los desplegables,
+// para saber qué opciones de ese desplegable tienen registros con los demás filtros.
+function rowPassesFilters(r, ctx, skipType = null) {
+  if (currentQuickTypeFilter !== 'ALL' && r['TIPO'] !== currentQuickTypeFilter) return false;
+
+  for (const type of ALL_FILTER_DROPDOWNS) {
+    if (type === skipType) continue;
+    if (!passesMultiSelectFilter(type, FILTER_ROW_VALUES[type](r))) return false;
+  }
+
+  if (ctx.fDesde || ctx.fHasta) {
+    const rowDateIso = parseRowDate(r['FECHA FACTURA']);
+    if (rowDateIso) {
+      if (ctx.fDesde && rowDateIso < ctx.fDesde) return false;
+      if (ctx.fHasta && rowDateIso > ctx.fHasta) return false;
+    }
+  }
+
+  return true;
+}
+
 function applyFilters() {
   const sourceRows = isNCApplied ? processedNCTableRows : currentTableRows;
-  const fDesde = document.getElementById('filterFechaDesde') ? document.getElementById('filterFechaDesde').value : '';
-  const fHasta = document.getElementById('filterFechaHasta') ? document.getElementById('filterFechaHasta').value : '';
+  const ctx = getFilterContext();
 
-  const MONTH_NAMES = [
-    'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
-    'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'
-  ];
-
-  currentFilteredRows = sourceRows.filter(r => {
-    if (currentQuickTypeFilter !== 'ALL' && r['TIPO'] !== currentQuickTypeFilter) return false;
-
-    const cli = (r['CLIENTE'] || '').trim();
-    if (availableClients.length > 0) {
-      if (selectedClients.size === 0) return false;
-      if (selectedClients.size < availableClients.length && !selectedClients.has(cli)) return false;
-    }
-
-    const cto = (r['CONTRATO'] || '').trim();
-    if (availableContracts.length > 0) {
-      if (selectedContracts.size === 0) return false;
-      if (selectedContracts.size < availableContracts.length && !selectedContracts.has(cto)) return false;
-    }
-
-    const cpto = (r['CONCEPTO'] || '').trim();
-    if (availableConcepts.length > 0) {
-      if (selectedConcepts.size === 0) return false;
-      if (selectedConcepts.size < availableConcepts.length && !selectedConcepts.has(cpto)) return false;
-    }
-
-    const parts = (r['FECHA FACTURA'] || '').split('/');
-    const rowYear = parts.length === 3 ? parts[2].trim() : '';
-    if (availableYears.length > 0) {
-      if (selectedYears.size === 0) return false;
-      if (selectedYears.size < availableYears.length && !selectedYears.has(rowYear)) return false;
-    }
-
-    if (availableMonths.length > 0) {
-      if (selectedMonths.size === 0) return false;
-      if (selectedMonths.size < availableMonths.length) {
-        const rowMonthNum = parts.length === 3 ? parseInt(parts[1], 10) : 0;
-        const periodoStr = (r['PERIODO'] || '').toUpperCase();
-        let matchesMonth = false;
-        if (rowMonthNum > 0 && selectedMonths.has(String(rowMonthNum))) matchesMonth = true;
-        else {
-          for (const mVal of selectedMonths) {
-            const mNum = parseInt(mVal, 10);
-            if (mNum >= 1 && mNum <= 12 && periodoStr.includes(MONTH_NAMES[mNum - 1])) {
-              matchesMonth = true;
-              break;
-            }
-          }
-        }
-        if (!matchesMonth) return false;
-      }
-    }
-
-    if (fDesde || fHasta) {
-      const rowDateIso = parseRowDate(r['FECHA FACTURA']);
-      if (rowDateIso) {
-        if (fDesde && rowDateIso < fDesde) return false;
-        if (fHasta && rowDateIso > fHasta) return false;
-      }
-    }
-
-    return true;
-  });
+  currentFilteredRows = sourceRows.filter(r => rowPassesFilters(r, ctx));
 
   // Ordenar filas (por defecto: Fecha más antigua a más reciente, y luego Factura A-Z)
   currentFilteredRows = sortRowsJs(currentFilteredRows, currentSortColumn, currentSortDirection);
@@ -2202,6 +2209,94 @@ function applyFilters() {
   updateKpiCards(currentFilteredRows);
   updateConceptCounters(currentFilteredRows);
   renderClientPieChart(currentFilteredRows);
+  updateFilterDropdownFacets(sourceRows, ctx);
+}
+
+// Ajusta cada desplegable a los demás filtros: muestra solo las opciones que tienen registros
+// y su número de documentos (facturas y notas crédito únicas). No cambia qué está marcado.
+function updateFilterDropdownFacets(sourceRows, ctx) {
+  ALL_FILTER_DROPDOWNS.forEach(type => {
+    const listEl = document.getElementById(`listDropdown${type}`);
+    if (!listEl) return;
+
+    const statsByValue = new Map();
+    sourceRows.forEach((r, idx) => {
+      if (!rowPassesFilters(r, ctx, type)) return;
+      const docKey = (r['FACTURA'] || '').trim() || r['doc_id'] || `fila_${idx}`;
+      FILTER_ROW_VALUES[type](r).forEach(v => {
+        if (!statsByValue.has(v)) statsByValue.set(v, { docs: new Set(), lines: 0 });
+        const st = statsByValue.get(v);
+        st.docs.add(docKey);
+        st.lines++;
+      });
+    });
+
+    const selected = getSelectedSetForDropdown(type);
+    const filterActive = selected.size < getAvailableListForDropdown(type).length;
+    const itemRows = Array.from(listEl.querySelectorAll('.dropdown-item-row'));
+    const docsOf = rowEl => {
+      const cb = rowEl.querySelector('input[type="checkbox"]');
+      const st = cb ? statsByValue.get(cb.value) : null;
+      return st ? st.docs.size : 0;
+    };
+    // Si ninguna opción con registros quedó marcada, lo marcado no tiene registros con los
+    // demás filtros: se deja a la vista con (0) para que se entienda por qué la tabla está vacía
+    const showCheckedWithoutDocs = filterActive && !itemRows.some(rowEl => {
+      const cb = rowEl.querySelector('input[type="checkbox"]');
+      return cb && cb.checked && docsOf(rowEl) > 0;
+    });
+    let visible = 0;
+    let visibleChecked = 0;
+    let lastCheckedLabel = '';
+
+    itemRows.forEach(rowEl => {
+      const cb = rowEl.querySelector('input[type="checkbox"]');
+      if (!cb) return;
+      const st = statsByValue.get(cb.value);
+      const docs = st ? st.docs.size : 0;
+      const show = docs > 0 || (showCheckedWithoutDocs && cb.checked);
+      rowEl.style.display = show ? '' : 'none';
+      rowEl.classList.toggle('opacity-50', docs === 0);
+
+      const countEl = rowEl.querySelector('.dropdown-item-count');
+      if (countEl) {
+        countEl.textContent = `(${docs})`;
+        countEl.title = st
+          ? `${docs} documento(s), ${st.lines} línea(s) con los demás filtros`
+          : 'Sin registros con los demás filtros';
+      }
+      if (show) {
+        visible++;
+        if (cb.checked) {
+          visibleChecked++;
+          lastCheckedLabel = (rowEl.getAttribute('data-val') || cb.value).replace(/^Año\s+/, '');
+        }
+      }
+    });
+
+    let emptyMsg = listEl.querySelector('.facet-empty-msg');
+    if (visible === 0 && listEl.querySelector('.dropdown-item-row')) {
+      if (!emptyMsg) {
+        emptyMsg = document.createElement('p');
+        emptyMsg.className = 'facet-empty-msg text-slate-400 p-2 text-center text-[10px]';
+        emptyMsg.textContent = 'No hay registros con los demás filtros';
+        listEl.appendChild(emptyMsg);
+      }
+    } else if (emptyMsg) {
+      emptyMsg.remove();
+    }
+
+    const labelEl = document.getElementById(`labelDropdown${type}`);
+    const titleName = DROPDOWN_DISPLAY_NAMES[type] || type;
+    if (labelEl && listEl.querySelector('.dropdown-item-row')) {
+      if (visible === 0) labelEl.textContent = `${titleName}: Sin registros`;
+      else if (visibleChecked === 0) labelEl.textContent = `${titleName}: Ninguno`;
+      else if (visibleChecked === 1 && filterActive) labelEl.textContent = `${titleName}: ${lastCheckedLabel}`;
+      else if (visibleChecked === visible) labelEl.textContent = `${titleName}: Todos (${visible})`;
+      else labelEl.textContent = `${titleName} (${visibleChecked} de ${visible})`;
+      labelEl.title = labelEl.textContent;
+    }
+  });
 }
 
 function parseRowDate(dateStr) {

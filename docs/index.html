@@ -9185,7 +9185,8 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
 
         const hoy = registroFechaLocal(new Date()).replace(/-/g, '');
 
-        const nombre = ext ? `Exportado_${hoy}.csv` : `${(fecha || '').replace(/-/g, '')}.csv`;
+        // Fecha del reporte (D-1) + empresa + REGOP, por ejemplo 20261130_GEAM_REGOP.csv
+        const nombre = ext ? `Exportado_${hoy}.csv` : `${(fecha || '').replace(/-/g, '')}_${emp}_REGOP.csv`;
 
         registroResultado = listo ? {texto: registroTextoCsv(resultado, ext ? {codigo:extCodigo, fecha:fecha.replace(/-/g, '/'), operador:extOperador} : null), nombre} : null;
 
@@ -9593,7 +9594,8 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
 
         const listo = !!resultado && !resultado.errores.length && ajenos.length < filas.length && !!fecha && (!ext || (extCodigo && extOperador));
         const hoy = registroFechaLocal(new Date()).replace(/-/g, '');
-        const nombre = ext ? ('Exportado_' + hoy + '.csv') : ((fecha || '').replace(/-/g, '') + '.csv');
+        // Fecha del reporte (D-1) + empresa + REGOP, por ejemplo 20261130_GEAM_REGOP.csv
+        const nombre = ext ? ('Exportado_' + hoy + '.csv') : ((fecha || '').replace(/-/g, '') + '_' + emp + '_REGOP.csv');
         segasRegResultado = listo ? {texto: registroTextoCsv(resultado, ext ? {codigo:extCodigo, fecha:fecha.replace(/-/g, '/'), operador:extOperador} : null), nombre} : null;
 
         const prevTexto = document.getElementById('segas-reg-preview-texto');
