@@ -22,6 +22,8 @@
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
   </script>
+  <!-- Tesseract.js: OCR en el navegador para PDFs sin texto (páginas impresas como imagen) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <!-- JSZip: Empaquetado y Compresión de Archivos ZIP en el Navegador -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
@@ -168,6 +170,9 @@
 
     <!-- Sección de Resultados y Dashboard -->
     <div id="resultsSection" class="hidden space-y-4">
+
+      <!-- Aviso de documentos que conviene revisar a mano (valores que no cuadran con el total del documento) -->
+      <div id="reviewWarningsBanner" class="hidden bg-amber-50 border border-amber-300 text-amber-900 rounded-xl px-4 py-3 text-xs"></div>
 
       <!-- DASHBOARD: 4 Tarjetas KPI -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

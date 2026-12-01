@@ -145,6 +145,9 @@ const KNOWN_CLIENTS = {
   '800.149.537-6': 'PROMOTORA DE ENERGIA ELECTRICA DE CARTAGENA S.A.S E.S.P'
 };
 
+// NIT de GEAM (emisor de las facturas): nunca es el NIT del cliente
+const OWN_NIT_PREFIX = '901.007.478';
+
 const KNOWN_DELIVERY_POINTS = [
   'CUSIANA', 'LA MAMI', 'MARIA CONCHITA', 'JOBO', 'CARTAGENA', 'SINU 9', 'BALLENA', 'MAMONAL', 'TERMONORTE'
 ];
@@ -788,86 +791,488 @@ async function extractLinesFromPage(page) {
   return lines;
 }
 
-// PARSEADOR OFICIAL DE PÁGINAS PDF (Idéntico a extract_rows_from_doc_page de Python)
-function parsePageLinesJs(lines, pageNum) {
-  const fullText = lines.join('\n');
-  const isNC = /Nota\s*(?:Electr[óo]nica)?\s*Cr[ée]dito/i.test(fullText);
-  const tipo = isNC ? 'NOTA DE CREDITO' : 'FACTURA';
+// ============================================================================
+// OCR PARA PDFs SIN TEXTO
+// Algunos PDF (por ejemplo, los que se imprimen desde iSiigo en el navegador)
+// traen cada letra dibujada como figura y no tienen texto que PDF.js pueda leer.
+// En esas páginas se dibuja la página en un canvas y se lee con Tesseract.js.
+// ============================================================================
+const OCR_MIN_TEXT_CHARS = 40;   // Menos caracteres que esto = página sin texto útil
+const OCR_RENDER_SCALE = 4;      // 4x ≈ 288 DPI: con menos se confunden cifras en negrilla y letras pequeñas
+const OCR_MAX_WORKERS = 3;       // Páginas leídas al mismo tiempo (una por núcleo libre del procesador)
+let ocrWorkerPromise = null;
+let ocrWorkerPool = [];
+let lastPdfDiagnostics = [];     // Líneas leídas por página, para revisar en la consola
 
-  // Consecutivo Factura / NC
-  let refDoc = 'NA';
-  let targetFilename = '';
-  let facturaCol = '';
-
-  if (isNC) {
-    const mNC = fullText.match(/Nota\s*(?:Electr[óo]nica)?\s*Cr[ée]dito[\s\S]{0,100}?No\.?\s*(?:(\d+)\s*[-–]\s*)?([A-Za-z0-9]+)/i);
-    const ncNum = (mNC && mNC[2]) ? mNC[2].trim() : (mNC && mNC[1] ? mNC[1].trim() : String(pageNum));
-    facturaCol = ncNum ? `NC-${ncNum}` : 'NC-DESCONOCIDA';
-
-    const mFV = fullText.match(/(?<!A esta )Factura\s+de\s+Venta\s*[:\s\n\r]+([A-Za-z]?\s*[-–]?\s*\d+)/i);
-    const rawFv = mFV ? mFV[1].replace(/\s+/g, '') : '';
-    const digitsMatch = rawFv.match(/\d+/);
-    const digitsFv = digitsMatch ? digitsMatch[0] : rawFv;
-
-    refDoc = rawFv.startsWith('B-') ? `No. ${rawFv}` : `No. B-${digitsFv}`;
-    targetFilename = (ncNum && digitsFv) ? `NC-${ncNum} FV-${digitsFv}.pdf` : `NC-${ncNum || 'DESCONOCIDA'}.pdf`;
-  } else {
-    const mFV = fullText.match(/Factura\s*(?:Electr[óo]nica)?\s*(?:de\s*Venta)?[\s\S]{0,100}?No\.?\s*([A-Za-z]+)?\s*[-– ]?\s*(\d+)/i);
-    const pref = (mFV && mFV[1]) ? mFV[1].trim() : 'B';
-    const num = (mFV && mFV[2]) ? mFV[2].trim() : String(pageNum);
-    facturaCol = `No. ${pref}-${num}`;
-    targetFilename = `FC. ${num}.pdf`;
+function getOcrWorker() {
+  if (!window.Tesseract) {
+    throw new Error('Este PDF no tiene texto y no se pudo cargar el lector OCR (Tesseract.js). Revisa la conexión a internet.');
   }
+  if (!ocrWorkerPromise) {
+    ocrWorkerPromise = Tesseract.createWorker('spa').catch(err => {
+      ocrWorkerPromise = null;
+      throw err;
+    });
+  }
+  return ocrWorkerPromise;
+}
 
-  // Fecha
-  let fecha = 'NA';
-  const mFec = fullText.match(/Generaci[óo]n\s*[:\s\n\r]+([0-9]{2}[\/\-][0-9]{2}[\/\-][0-9]{4})/i);
-  if (mFec) {
-    fecha = mFec[1].replace(/-/g, '/');
-  } else {
-    const mFecNC = fullText.match(/Fecha\s+Nota\s+Cr[ée]dito\s*[:\s\n\r]+([0-9]{4})-([0-9]{2})-([0-9]{2})/i);
-    if (mFecNC) {
-      fecha = `${mFecNC[3]}/${mFecNC[2]}/${mFecNC[1]}`;
+async function terminateOcrWorker() {
+  const pending = ocrWorkerPool.slice();
+  ocrWorkerPool = [];
+  if (ocrWorkerPromise) pending.push(ocrWorkerPromise);
+  ocrWorkerPromise = null;
+  for (const w of pending) {
+    try {
+      await (await w).terminate();
+    } catch (e) { /* el worker ya no existe */ }
+  }
+}
+
+// Lee con OCR varias páginas a la vez, cada una con su propio lector. Devuelve Map(página → líneas).
+async function ocrPagesInParallel(pdfJsDoc, pageNumbers, onProgress) {
+  if (!window.Tesseract) {
+    throw new Error('Este PDF no tiene texto y no se pudo cargar el lector OCR (Tesseract.js). Revisa la conexión a internet.');
+  }
+  const cores = navigator.hardwareConcurrency || 2;
+  const size = Math.max(1, Math.min(OCR_MAX_WORKERS, pageNumbers.length, cores - 1));
+  ocrWorkerPool = Array.from({ length: size }, () => Tesseract.createWorker('spa'));
+  const workers = await Promise.all(ocrWorkerPool);
+
+  const results = new Map();
+  let next = 0;
+  let done = 0;
+  const runQueue = async worker => {
+    while (next < pageNumbers.length) {
+      const p = pageNumbers[next++];
+      const page = await pdfJsDoc.getPage(p);
+      results.set(p, await extractLinesWithOcr(page, worker));
+      done++;
+      if (onProgress) onProgress(done, pageNumbers.length, p);
+    }
+  };
+  await Promise.all(workers.map(runQueue));
+  return results;
+}
+
+function collectOcrWords(data) {
+  if (Array.isArray(data.words) && data.words.length) return data.words;
+  const words = [];
+  (data.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach(w => words.push(w)))));
+  return words;
+}
+
+// Agrupa palabras en renglones por su altura en la página (igual que se hace con el texto de PDF.js)
+function groupWordsIntoLines(words, tolerance) {
+  const sorted = words.slice().sort((a, b) => a.y - b.y);
+  const lines = [];
+  let cur = [];
+  let sumY = 0;
+  sorted.forEach(w => {
+    if (cur.length && Math.abs(w.y - sumY / cur.length) > tolerance) {
+      lines.push(cur);
+      cur = [];
+      sumY = 0;
+    }
+    cur.push(w);
+    sumY += w.y;
+  });
+  if (cur.length) lines.push(cur);
+  return lines.map(l => l.sort((a, b) => a.x - b.x).map(w => w.text).join(' '));
+}
+
+async function extractLinesWithOcr(page, ocrWorker) {
+  const viewport = page.getViewport({ scale: OCR_RENDER_SCALE });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport }).promise;
+
+  const worker = ocrWorker || await getOcrWorker();
+  const { data } = await worker.recognize(canvas, {}, { blocks: true, text: true });
+  canvas.width = 0;
+  canvas.height = 0;
+
+  const pageWidth = viewport.width / OCR_RENDER_SCALE;
+  const words = collectOcrWords(data)
+    .map(w => {
+      // Quitar bordes de tabla que el OCR lee como "|" o "[" pegados a las palabras
+      let text = String(w.text || '').replace(/^[|¦\[\]]+|[|¦\[\]]+$/g, '').trim();
+      // Rayas pegadas al final de una cifra ("1,132,314,527.64—")
+      if (/^\$?\d/.test(text)) text = text.replace(/[—–\-~_'"`´]+$/, '');
+      return {
+        text,
+        x: w.bbox.x0 / OCR_RENDER_SCALE,
+        x0: w.bbox.x0 / OCR_RENDER_SCALE,
+        x1: w.bbox.x1 / OCR_RENDER_SCALE,
+        y: ((w.bbox.y0 + w.bbox.y1) / 2) / OCR_RENDER_SCALE
+      };
+    })
+    .filter(w => w.text.length > 0);
+  return groupWordsIntoLines(dropVerticalMarginText(words, pageWidth), 4);
+}
+
+// Siigo imprime un texto vertical en el margen derecho ("Fabricante Software ...").
+// El OCR lo convierte en letras sueltas apiladas que se pegan al final de los renglones.
+// Se detecta como una columna estrecha con muchas "palabras" de una o dos letras.
+function dropVerticalMarginText(words, pageWidth) {
+  const isNarrow = w => (w.x1 - w.x0) <= 8;
+  const band = w => Math.round(((w.x0 + w.x1) / 2) / 4);
+  const counts = new Map();
+  words.forEach(w => {
+    if (isNarrow(w) && (w.x0 + w.x1) / 2 > pageWidth * 0.85) counts.set(band(w), (counts.get(band(w)) || 0) + 1);
+  });
+  const bands = new Set();
+  counts.forEach((n, k) => {
+    if (n >= 6) {
+      bands.add(k - 1);
+      bands.add(k);
+      bands.add(k + 1);
+    }
+  });
+  if (bands.size === 0) return words;
+  return words.filter(w => !(isNarrow(w) && bands.has(band(w))));
+}
+
+// Muestra qué documentos conviene revisar a mano (valores que no cuadran con el total del documento)
+function reportReviewWarnings(rows) {
+  const banner = document.getElementById('reviewWarningsBanner');
+  if (!banner) return;
+  const pending = new Map();
+  (rows || []).forEach(r => {
+    if (r.review_warning && !pending.has(r.FACTURA)) pending.set(r.FACTURA, r.review_warning);
+  });
+  if (pending.size === 0) {
+    banner.classList.add('hidden');
+    banner.innerHTML = '';
+    return;
+  }
+  const items = Array.from(pending.entries())
+    .map(([doc, msg]) => `<li><span class="font-semibold">${escapeHtml(doc)}</span>: ${escapeHtml(msg)}</li>`)
+    .join('');
+  banner.innerHTML = `<p class="font-bold mb-1">Revisa ${pending.size} documento(s) contra el PDF antes de usar estos valores:</p><ul class="list-disc pl-5 space-y-0.5">${items}</ul>`;
+  banner.classList.remove('hidden');
+}
+
+// Lee las líneas de una página: primero el texto del PDF y, si no tiene, con OCR
+async function getPageLines(page) {
+  const lines = await extractLinesFromPage(page);
+  const chars = lines.join('').replace(/\s+/g, '').length;
+  if (chars >= OCR_MIN_TEXT_CHARS) return { lines, ocr: false };
+  const ocrLines = await extractLinesWithOcr(page);
+  return { lines: ocrLines, ocr: true };
+}
+
+// ============================================================================
+// LECTURA DE IMPORTES Y VERIFICACIÓN DE TOTALES
+// Sirve para PDFs con texto y para páginas leídas con OCR.
+// ============================================================================
+
+// Importe como lo imprime Siigo ("1,211,019,321.40"): el último separador seguido
+// de 2 dígitos es el decimal y los demás son separadores de miles.
+function parseDocAmount(s) {
+  if (s === null || s === undefined) return null;
+  const t = String(s).replace(/[^\d.,]/g, '');
+  if (!/\d/.test(t)) return null;
+  const m = t.match(/^(.*?)[.,](\d{2})$/);
+  if (!m) {
+    const n = parseInt(t.replace(/[.,]/g, ''), 10);
+    return isNaN(n) ? null : n;
+  }
+  const n = parseFloat((m[1].replace(/[.,]/g, '') || '0') + '.' + m[2]);
+  return isNaN(n) ? null : n;
+}
+
+const AMOUNT_TOKEN_RE = /^\$?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/;
+const toCents = v => Math.round(Number(v) * 100);
+
+function stripAccentsJs(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+const SPANISH_NUMBER_WORDS = {
+  cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9,
+  diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+  veinte: 20, veintiun: 21, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25,
+  veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29,
+  treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90,
+  cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500,
+  seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900
+};
+
+// "Mil ciento treinta y dos millones trescientos catorce mil..." → 1132314...
+function spanishWordsToNumber(words) {
+  let millions = 0;
+  let thousands = 0;
+  let current = 0;
+  let found = false;
+  for (const w of words) {
+    if (Object.prototype.hasOwnProperty.call(SPANISH_NUMBER_WORDS, w)) {
+      current += SPANISH_NUMBER_WORDS[w];
+      found = true;
+    } else if (w === 'mil') {
+      thousands += (current || 1);
+      current = 0;
+      found = true;
+    } else if (w === 'millon' || w === 'millones') {
+      millions += (thousands * 1000 + current) || 1;
+      thousands = 0;
+      current = 0;
+      found = true;
     }
   }
+  return found ? millions * 1e6 + thousands * 1000 + current : null;
+}
 
-  // NIT & Cliente (Buscar después de 'Señores' para no tomar el NIT del emisor)
-  let nit = 'NA';
-  let cliente = 'NA';
-  const senoresIdx = fullText.indexOf('Señores');
-  if (senoresIdx !== -1) {
-    const postSen = fullText.substring(senoresIdx);
-    const mNit = postSen.match(/NIT\s*[:\s\n\r]+([0-9\.\-]+)/i);
-    if (mNit) nit = mNit[1].trim();
+// Total del documento escrito en "Valor en Letras". En un PDF escaneado es la lectura
+// más confiable: las palabras se leen mejor que las cifras en negrilla.
+function amountFromValorEnLetras(fullText) {
+  const m = fullText.match(/Valor\s+en\s+Letras\s*:?([\s\S]*?)(?:Forma\s+de\s+pago|Medio\s+de\s+pago|Condiciones\s+de\s+Pago|Observaciones|$)/i);
+  if (!m) return null;
+  const words = stripAccentsJs(m[1]).toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const pesosIdx = words.indexOf('pesos');
+  if (pesosIdx === -1) return null;
+  const intPart = spanishWordsToNumber(words.slice(0, pesosIdx));
+  if (intPart === null) return null;
+  let cents = 0;
+  const conIdx = words.indexOf('con', pesosIdx);
+  if (conIdx !== -1) {
+    const centIdx = words.findIndex((w, i) => i > conIdx && /^cent/.test(w));
+    if (centIdx !== -1) cents = spanishWordsToNumber(words.slice(conIdx + 1, centIdx)) || 0;
+  }
+  return intPart + cents / 100;
+}
+
+// Totales del documento leídos en sitios distintos de la página
+function extractDocumentTotals(fullText) {
+  const NUM = '(\\d{1,3}(?:[.,]\\d{3})*[.,]\\d{2}|\\d[\\d.,]*\\d)';
+  const pick = re => {
+    const m = fullText.match(re);
+    return m ? parseDocAmount(m[1]) : null;
+  };
+  const aPagar = pick(new RegExp('Total\\s*a\\s*Pagar\\s*:?\\s*\\$?\\s*' + NUM, 'i'));
+  return {
+    bruto: pick(new RegExp('Total\\s*Bruto\\s*:?\\s*\\$?\\s*' + NUM, 'i')),
+    // Las notas crédito dicen solo "Total"
+    aPagar: aPagar !== null ? aPagar : pick(new RegExp('(?:^|\\s)Total\\s*:?\\s*\\$?\\s*' + NUM, 'i')),
+    cuota: pick(new RegExp('Cuota\\s+No\\.?\\s*\\d+[\\s\\S]{0,90}?\\$\\s*' + NUM, 'i')),
+    iva: pick(new RegExp('IVA\\s*\\d*\\s*%?[^\\d\\n]{0,3}\\s*\\$?\\s*' + NUM, 'i')),
+    letras: amountFromValorEnLetras(fullText)
+  };
+}
+
+// Compara la suma de los ítems con los totales del documento. Si el total del ítem no
+// coincide pero al menos dos lecturas del documento sí coinciden entre ellas, se usa ese
+// valor (solo con un ítem). Si no hay forma de confirmarlo, deja un aviso para revisar.
+function reconcileItemsWithTotals(items, totals) {
+  const warnings = [];
+  let corrected = false;
+  const ivaVal = totals.iva;
+  const ivaKnownZero = ivaVal !== null && toCents(ivaVal) === 0;
+  const ivaPositive = ivaVal !== null && toCents(ivaVal) > 0;
+
+  const refs = [];
+  if (totals.bruto !== null) refs.push({ src: 'bruto', v: totals.bruto });
+  [['letras', totals.letras], ['aPagar', totals.aPagar], ['cuota', totals.cuota]].forEach(([src, v]) => {
+    if (v !== null && v !== undefined) refs.push({ src, v: ivaPositive ? v - ivaVal : v });
+  });
+
+  const sum = items.reduce((acc, it) => acc + (Number(it.totNum) || 0), 0);
+  const agrees = refs.some(r => toCents(r.v) === toCents(sum));
+
+  if (refs.length > 0 && !agrees) {
+    const groups = new Map();
+    refs.forEach(r => {
+      const k = toCents(r.v);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r.src);
+    });
+    let best = null;
+    groups.forEach((srcs, k) => {
+      if (srcs.length >= 2 && (!best || srcs.length > best.srcs.length)) best = { k, srcs };
+    });
+    const safe = best && (ivaKnownZero || best.srcs.includes('bruto'));
+    if (safe && items.length === 1) {
+      const it = items[0];
+      it.totNum = best.k / 100;
+      if (it.unitFromTotal) it.unitNum = it.cantNum > 0 ? it.totNum / it.cantNum : it.totNum;
+      corrected = true;
+    } else {
+      warnings.push(`el valor leído (${formatCurrencyCopJs(sum).trim()}) no cuadra con el total del documento`);
+    }
+  } else if (refs.length === 0) {
+    warnings.push('no se encontró el total del documento para verificar el valor');
   }
 
-  if (KNOWN_CLIENTS[nit]) {
-    cliente = KNOWN_CLIENTS[nit];
-  } else {
-    const mCli = fullText.match(/Señores\s*[:\s\n\r]+([^\n\r]+)/i);
-    if (mCli) {
-      cliente = mCli[1].split(/NIT|Tel[ée]fono|Direcci[óo]n/i)[0].trim();
+  items.forEach(it => {
+    if (it.unitFromTotal || !(it.cantNum > 0) || !(it.unitNum > 0)) return;
+    const tol = Math.max(1, it.cantNum * 0.005);
+    if (Math.abs(it.cantNum * it.unitNum - it.totNum) > tol) {
+      warnings.push(`en el ítem ${it.itemIdx} cantidad × valor unitario no da el valor total`);
+    }
+  });
+
+  return { warnings, corrected, agrees };
+}
+
+function itemsAgreeWithTotals(items, totals) {
+  if (!items || items.length === 0) return false;
+  const sum = items.reduce((acc, it) => acc + (Number(it.totNum) || 0), 0);
+  const ivaPositive = totals.iva !== null && toCents(totals.iva) > 0;
+  const refs = [totals.bruto, totals.letras, totals.aPagar, totals.cuota]
+    .filter(v => v !== null && v !== undefined)
+    .map((v, i) => (i > 0 && ivaPositive) ? v - totals.iva : v);
+  return refs.some(v => toCents(v) === toCents(sum));
+}
+
+// ============================================================================
+// CORRECCIONES PARA TEXTO LEÍDO CON OCR
+// ============================================================================
+
+function levenshteinJs(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+
+// Devuelve el valor conocido más parecido si está a 1-2 letras de distancia y no hay empate
+function snapToKnown(value, knownList, maxDist) {
+  if (!value || knownList.includes(value)) return value;
+  let best = null;
+  let bestD = Infinity;
+  let tie = false;
+  for (const k of knownList) {
+    const d = levenshteinJs(value, k);
+    if (d < bestD) {
+      bestD = d;
+      best = k;
+      tie = false;
+    } else if (d === bestD) {
+      tie = true;
     }
   }
+  return (best && bestD <= maxDist && !tie) ? best : value;
+}
 
-  // Observaciones & Contrato
-  let contrato = 'NA';
-  let observaciones = 'NA';
-  const mObsBlock = fullText.match(/Observaciones\s*[:\s\n\r]+([^\n\r]+(?:\n[^\n\r]+)?)/i);
-  if (mObsBlock) {
-    let obsText = mObsBlock[1].split('A esta factura')[0].split('Total Bruto')[0].trim();
-    const mCto = obsText.match(/([A-Z0-9]+-[A-Z0-9]+-[A-Z0-9\-_]+)/);
-    if (mCto) {
-      contrato = mCto[1];
-      const rest = obsText.replace(contrato, '').replace('CONTRATO:', '').trim();
-      if (rest && rest.length > 2 && !rest.includes('SPOT')) observaciones = rest;
-    } else if (obsText && obsText.toUpperCase() !== 'NA') {
-      observaciones = obsText;
+// Contratos conocidos (mismo listado de Planos SUI). Sirve para corregir letras que el OCR
+// confunde en los códigos, como S↔5 en "GEAM-SG-CI-S9-2026-03-11".
+const KNOWN_CONTRACTS = [
+  'GEAM-EFG-CUS-MR-2023-2027', 'GEAM-EFG-CUS-MIXM-2024-2026', 'GEAM-EFG-CFC-BL-2026-2027', 'GEAM-EFG-CFC-R-2025',
+  'GEAM-E2-CF-BUL-2024-2025', 'GEAM-E2-CFC-2024-2026', 'GEAM-E2-CFC-TUC-2025-2026', 'GEAM-E2-OC-2025-2026',
+  'GEAM-EPM-MC-2024-2027', 'GEAM-EPM-S9-2024-2029', 'GEAM-GC-BUL-R-2024-2026', 'GEAM-GC-CFC-BUL-2024-2026',
+  'GEAM-GC-CFC-N-2024-2026', 'GEAM-GC-CI-S9-2026-03-11', 'GEAM-GC-S9-2024-2034', 'GEAM-GCK-TMG-CF-2022-2025',
+  'GEAM-GCK-TMG-CI-2022-2025', 'GEAM-GCK-TMG-CI-2025', 'GEAM-HOL-BL-2026-0420', 'GEAM-HOL-BL-2026-0724',
+  'GEAM-HOL-BL-2026-0822', 'GEAM-PRL-2023-2024', 'GEAM-SG-BM-2024-2025', 'GEAM-SG-CFC-CG-2024-2026',
+  'GEAM-SG-CFC-CG-20242026', 'GEAM-SG-CFC-CTG-2026', 'GEAM-SG-CFC-YR-2024-2025', 'GEAM-SG-CI-S9-2026-03-11',
+  'GEAM-SG-S9-CI-2026-1', 'GEAM-SG-S9-CI-2026-2', 'GEAM-SG-S9-2024-2034', 'GEAM-VTI-CFC-2024-2026',
+  'GEAM-VTI-CFR-2024-2026'
+];
+
+// Palabras que aparecen en las descripciones; el OCR a veces cambia o se come una letra
+const OCR_DESCRIPTION_VOCABULARY = [
+  'SUMINISTRO', 'RETRIBUCION', 'GESTOR', 'MERCADO', 'TRANSPORTE', 'NATURAL', 'REGULADO', 'ENTREGA',
+  'PUNTO', 'CAPACIDAD', 'INTERRUMPIBLE', 'FIRME', 'PRIMA', 'INTERIOR', 'CUSIANA', 'CONCHITA', 'MARIA',
+  'MAMONAL', 'TERMONORTE', 'BALLENA', 'CARTAGENA', 'BARRANQUILLA', 'JOBO', 'SINU',
+  'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'
+];
+
+function fixOcrDescription(desc) {
+  return String(desc || '').replace(/[A-ZÁÉÍÓÚÑ]{6,}/g, word => {
+    const plain = stripAccentsJs(word);
+    if (OCR_DESCRIPTION_VOCABULARY.includes(plain)) return word;
+    return snapToKnown(plain, OCR_DESCRIPTION_VOCABULARY, plain.length >= 9 ? 2 : 1);
+  });
+}
+
+// ============================================================================
+// LECTURA DE LA TABLA DE ÍTEMS
+// ============================================================================
+
+// Lector por columnas. Reconoce los tres formatos de Siigo:
+//   Factura:          Ítem | Cantidad | Descripción | Vr. Unitario | Vr. Total
+//   Factura producto: Ítem | Descripción | Nombre producto | Vr. Unitario | Vr. Total  (cantidad 1)
+//   Nota crédito:     Ítem | Descripción | Cantidad | Vr. Total
+// El número de ítem puede venir en el primer renglón o centrado en el segundo.
+function parseItemsTable(lines) {
+  const headerIdx = lines.findIndex(l => /Descripci/i.test(l) && /Total/i.test(l) && /(?:[ÍIíil1]tem|Cantidad|Unitario)/i.test(l));
+  if (headerIdx === -1) return [];
+  const header = lines[headerIdx];
+  const hasUnit = /Unitario/i.test(header);
+  const qtyFirst = /Cantidad[\s\S]*Descripci/i.test(header);
+  const isAmt = t => AMOUNT_TOKEN_RE.test(t);
+
+  const items = [];
+  let cur = null;
+  for (let i = headerIdx + 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (/Total\s*\.?\s*items|Valor\s+en\s+Letras|Forma\s+de\s+pago|Total\s+Bruto|Total\s+a\s+Pagar|Condiciones\s+de\s+Pago|Observaciones/i.test(line)) break;
+    let toks = line.split(/\s+/).filter(Boolean);
+    const n = toks.length;
+    let tail = 0;
+    while (tail < n && isAmt(toks[n - 1 - tail])) tail++;
+
+    if (tail >= 2) {
+      // Renglón con los valores del ítem
+      let body = toks.slice(0, n - 2);
+      const a = toks[n - 2];
+      const b = toks[n - 1];
+      // Número de ítem al inicio ("1", "2", o un símbolo suelto que el OCR leyó en su lugar)
+      if (body.length >= 2 && /^(?:\d{1,2}|[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ$]{1,2})$/.test(body[0])) body = body.slice(1);
+      const totNum = parseDocAmount(b);
+      let cantNum = 1;
+      let unitNum;
+      let unitFromTotal = false;
+      let descTokens = body;
+      if (hasUnit && qtyFirst) {
+        unitNum = parseDocAmount(a);
+        if (body.length && isAmt(body[0])) {
+          cantNum = parseDocAmount(body[0]);
+          descTokens = body.slice(1);
+        }
+      } else if (hasUnit) {
+        unitNum = parseDocAmount(a);
+      } else {
+        cantNum = parseDocAmount(a);
+        unitFromTotal = true;
+        unitNum = cantNum > 0 ? totNum / cantNum : totNum;
+      }
+      cur = { itemIdx: String(items.length + 1), cantNum, unitNum, totNum, unitFromTotal, descParts: [descTokens.join(' ')] };
+      items.push(cur);
+    } else if (cur) {
+      // Continuación de la descripción; puede traer el número de ítem centrado al inicio
+      if (toks.length > 1 && /^\d{1,2}$/.test(toks[0]) && parseInt(toks[0], 10) === items.length) toks = toks.slice(1);
+      const letters = toks.join('').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, '').length;
+      if (letters < 4 && !toks.some(isAmt)) continue; // Ruido: bordes de tabla o texto del margen
+      cur.descParts.push(toks.join(' '));
     }
   }
+  return items.map(it => ({
+    itemIdx: it.itemIdx,
+    cantNum: it.cantNum,
+    unitNum: it.unitNum,
+    totNum: it.totNum,
+    unitFromTotal: it.unitFromTotal,
+    descRaw: it.descParts.join(' ').trim()
+  }));
+}
 
-  // Parsear ítems de la tabla
+// Lector original (se conserva tal cual para los PDF con texto que ya se leían bien)
+function parseItemsLegacy(lines, fullText, isNC) {
   const itemRows = [];
+  let usedFallback = false;
 
   if (isNC) {
     // En Notas de Crédito
@@ -909,6 +1314,7 @@ function parsePageLinesJs(lines, pageNum) {
     }
 
     if (totStr === '0.00') {
+      usedFallback = true;
       const mTot = fullText.match(/Total\s*Bruto\s*[:\s]*([\d\.,]+)/i) || fullText.match(/Total\s*a\s*Pagar\s*[:\s]*([\d\.,]+)/i);
       if (mTot) totStr = mTot[1].trim();
     }
@@ -922,7 +1328,8 @@ function parsePageLinesJs(lines, pageNum) {
       cantRaw: cantStr,
       descRaw: descParts.join(' '),
       unitRaw: uNum,
-      totRaw: tNum
+      totRaw: tNum,
+      unitFromTotal: true
     });
   } else {
     // Facturas de Venta
@@ -962,38 +1369,29 @@ function parsePageLinesJs(lines, pageNum) {
             totRaw: mFull[5]
           });
         } else if (mNums) {
-          const itemIdx = mNums[1];
-          const cantRaw = mNums[2];
-          const unitRaw = mNums[3];
-          const totRaw = mNums[4];
-
           let itemDesc = pendingDesc.join(' ');
           pendingDesc = [];
           pendingCant = null;
 
           itemRows.push({
-            itemIdx,
-            cantRaw,
+            itemIdx: mNums[1],
+            cantRaw: mNums[2],
             descRaw: itemDesc,
-            unitRaw,
-            totRaw
+            unitRaw: mNums[3],
+            totRaw: mNums[4]
           });
         } else if (mIdxUT) {
-          const itemIdx = mIdxUT[1];
-          const unitRaw = mIdxUT[2];
-          const totRaw = mIdxUT[3];
           const cantRaw = pendingCant || '1.00';
-
           let itemDesc = pendingDesc.join(' ');
           pendingDesc = [];
           pendingCant = null;
 
           itemRows.push({
-            itemIdx,
+            itemIdx: mIdxUT[1],
             cantRaw,
             descRaw: itemDesc,
-            unitRaw,
-            totRaw
+            unitRaw: mIdxUT[2],
+            totRaw: mIdxUT[3]
           });
         } else {
           const mCantPrefix = line.match(/^([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{2})?)\s+(.*)$/);
@@ -1015,6 +1413,7 @@ function parsePageLinesJs(lines, pageNum) {
     }
 
     if (itemRows.length === 0) {
+      usedFallback = true;
       let totStr = '0.00';
       const mTot = fullText.match(/Total\s*Bruto\s*[:\s]*([\d\.,]+)/i) || fullText.match(/Total\s*a\s*Pagar\s*[:\s]*([\d\.,]+)/i);
       if (mTot) totStr = mTot[1].trim();
@@ -1032,15 +1431,152 @@ function parsePageLinesJs(lines, pageNum) {
         cantRaw: cantStr,
         descRaw: fullText,
         unitRaw: uNum,
-        totRaw: tNum
+        totRaw: tNum,
+        unitFromTotal: true
       });
     }
   }
 
+  const items = itemRows.map(it => ({
+    itemIdx: it.itemIdx,
+    cantNum: smartParseNumberJs(it.cantRaw) || 1.0,
+    unitNum: smartParseNumberJs(it.unitRaw),
+    totNum: smartParseNumberJs(it.totRaw),
+    unitFromTotal: !!it.unitFromTotal,
+    descRaw: it.descRaw
+  }));
+  return { items, usedFallback };
+}
+
+// PARSEADOR OFICIAL DE PÁGINAS PDF (Idéntico a extract_rows_from_doc_page de Python)
+// opts.ocr = true cuando las líneas vienen de OCR (activa correcciones de lectura)
+function parsePageLinesJs(lines, pageNum, opts = {}) {
+  const ocr = !!opts.ocr;
+  const fullText = lines.join('\n');
+  const isNC = /Nota\s*(?:Electr\S*\s*)?Cr\S{1,2}dito/i.test(fullText);
+  const tipo = isNC ? 'NOTA DE CREDITO' : 'FACTURA';
+  const warnings = [];
+
+  // Consecutivo Factura / NC
+  let refDoc = 'NA';
+  let targetFilename = '';
+  let facturaCol = '';
+
+  if (isNC) {
+    // "No. 1- 146"; con OCR también "No. 1 146" (sin guion)
+    const mNC = fullText.match(/Nota\s*(?:Electr\S*\s*)?Cr\S{1,2}dito[\s\S]{0,200}?\bN[oO°º]\s*\.?[ \t.,:;]*(?:(\d{1,3})[ \t]*(?:[-–][ \t]*|[ \t]+))?([A-Za-z0-9]+)/i);
+    let ncNum = (mNC && mNC[2]) ? mNC[2].trim() : null;
+    if (!ncNum) {
+      ncNum = String(pageNum);
+      warnings.push('no se pudo leer el número de la nota crédito');
+    }
+    facturaCol = `NC-${ncNum}`;
+
+    const mFV = fullText.match(/(?<!A esta )Factura\s+de\s+Venta\s*[:\s]+([A-Za-z]{0,3}\s*[-–]?\s*\d+)/i);
+    const rawFv = mFV ? mFV[1].replace(/\s+/g, '') : '';
+    const digitsMatch = rawFv.match(/\d+/);
+    const digitsFv = digitsMatch ? digitsMatch[0] : rawFv;
+    if (!digitsFv) warnings.push('no se pudo leer la factura a la que aplica la nota crédito');
+
+    refDoc = rawFv.startsWith('B-') ? `No. ${rawFv}` : `No. B-${digitsFv}`;
+    targetFilename = digitsFv ? `NC-${ncNum} FV-${digitsFv}.pdf` : `NC-${ncNum}.pdf`;
+  } else {
+    // "No. B 2658"; con OCR también "No. . B 2659", "No. o. B 2673" o "No. o- B 2670"
+    const mFV = fullText.match(/Factura\s+Electr\S*\s+de\s+Venta[\s\S]{0,200}?\bN[oO°º][^A-Z0-9\n]{0,6}([A-Z]{1,3})\s*[-–]?\s*(\d{3,})/);
+    let pref = null;
+    let num = null;
+    if (mFV) {
+      pref = mFV[1];
+      num = mFV[2];
+    } else {
+      const mOld = fullText.match(/Factura\s*(?:Electr[óo]nica)?\s*(?:de\s*Venta)?[\s\S]{0,100}?No\.?\s*([A-Za-z]+)?\s*[-– ]?\s*(\d+)/i);
+      pref = (mOld && mOld[1]) ? mOld[1].trim() : 'B';
+      num = (mOld && mOld[2]) ? mOld[2].trim() : null;
+    }
+    if (!num) {
+      num = String(pageNum);
+      warnings.push('no se pudo leer el número de la factura');
+    }
+    facturaCol = `No. ${pref}-${num}`;
+    targetFilename = `FC. ${num}.pdf`;
+  }
+
+  // Fecha
+  let fecha = 'NA';
+  const mFec = fullText.match(/Generaci\S{1,2}n[^\d]{0,8}?([0-9]{2}[\/\-][0-9]{2}[\/\-][0-9]{4})/i);
+  if (mFec) {
+    fecha = mFec[1].replace(/-/g, '/');
+  } else {
+    const mFecNC = fullText.match(/Fecha\s+Nota\s+Cr\S{1,2}dito\s*[:\s]+([0-9]{4})-([0-9]{2})-([0-9]{2})/i);
+    if (mFecNC) {
+      fecha = `${mFecNC[3]}/${mFecNC[2]}/${mFecNC[1]}`;
+    }
+  }
+
+  // NIT & Cliente (Buscar después de 'Señores' para no tomar el NIT del emisor)
+  // Con OCR "Señores" puede salir partido ("Señ eñores")
+  let nit = 'NA';
+  let cliente = 'NA';
+  const SENORES_RE = /Se\S{0,3}\s?\S{0,3}ores/;
+  const mSen = fullText.match(SENORES_RE);
+  if (mSen) {
+    const postSen = fullText.substring(mSen.index);
+    const mNit = postSen.match(/NIT\s*[:\s]+(\d[0-9\.\-]*\d)/i);
+    if (mNit) nit = mNit[1].trim();
+  }
+  if (nit === 'NA') {
+    // Respaldo: el primer NIT de la página que no sea el de GEAM (emisor)
+    const allNits = Array.from(fullText.matchAll(/NIT\s*[:\s]+(\d[0-9\.\-]*\d)/gi)).map(m => m[1].trim());
+    const clientNit = allNits.find(n => !n.startsWith(OWN_NIT_PREFIX));
+    if (clientNit) nit = clientNit;
+  }
+  if (ocr && nit !== 'NA') nit = snapToKnown(nit, Object.keys(KNOWN_CLIENTS), 1);
+
+  if (KNOWN_CLIENTS[nit]) {
+    cliente = KNOWN_CLIENTS[nit];
+  } else {
+    const mCli = fullText.match(/Se\S{0,3}\s?\S{0,3}ores\s*[:\s]+([^\n\r]+)/i);
+    if (mCli) {
+      cliente = mCli[1].split(/NIT|Tel[ée]fono|Direcci|Generaci|Expedici|Vencimiento|Fecha/i)[0].trim() || 'NA';
+    }
+  }
+
+  // Observaciones & Contrato
+  let contrato = 'NA';
+  let observaciones = 'NA';
+  const mObsBlock = fullText.match(/Observaciones\s*[:\s\n\r]+([^\n\r]+(?:\n[^\n\r]+)?)/i);
+  if (mObsBlock) {
+    let obsText = mObsBlock[1].split('A esta factura')[0].split('Total Bruto')[0].split(/CUDE|CUFE/)[0];
+    // Quitar renglones de basura (restos del OCR) y guiones sueltos al final
+    obsText = obsText.split('\n').filter(l => l.replace(/[^A-Za-z0-9]/g, '').length >= 3).join(' ').replace(/[\s\-–—|]+$/, '').trim();
+    const mCto = obsText.match(/([A-Z0-9]+-[A-Z0-9]+-[A-Z0-9\-_]+)/);
+    if (mCto) {
+      contrato = ocr ? snapToKnown(mCto[1], KNOWN_CONTRACTS, 2) : mCto[1];
+      const rest = obsText.replace(mCto[1], '').replace('CONTRATO:', '').trim();
+      if (rest && rest.length > 2 && !rest.includes('SPOT')) observaciones = rest;
+    } else if (obsText && obsText.toUpperCase() !== 'NA') {
+      observaciones = obsText;
+    }
+  }
+
+  // Ítems: se prueban los dos lectores y se queda el que cuadra con los totales del documento
+  const totals = extractDocumentTotals(fullText);
+  const tableItems = parseItemsTable(lines);
+  const legacy = parseItemsLegacy(lines, fullText, isNC);
+  const ordered = ocr
+    ? [tableItems, legacy.usedFallback ? [] : legacy.items]
+    : [legacy.usedFallback ? [] : legacy.items, tableItems];
+  const candidates = ordered.filter(c => c && c.length > 0);
+  let itemRows = candidates.find(c => itemsAgreeWithTotals(c, totals)) || candidates[0] || legacy.items;
+
+  const check = reconcileItemsWithTotals(itemRows, totals);
+  warnings.push(...check.warnings);
+
   // Generar filas para la tabla
   const results = [];
   itemRows.forEach(item => {
-    const desc = (item.descRaw || fullText).replace(/\s+/g, ' ').trim();
+    let desc = (item.descRaw || fullText).replace(/\s+/g, ' ').trim();
+    if (ocr) desc = fixOcrDescription(desc);
     const concepto = cleanConceptoJs(desc);
 
     // Periodo
@@ -1086,9 +1622,9 @@ function parsePageLinesJs(lines, pageNum) {
       NITCLIENTE: nit,
       CONCEPTO: concepto,
       'PTO ENTREGA': ptoEntrega,
-      CANTIDAD: formatQuantityCopJs(item.cantRaw),
-      'VALOR UNITARIO': formatCurrencyCopJs(item.unitRaw),
-      'VALOR TOTAL': formatCurrencyCopJs(item.totRaw, isNC),
+      CANTIDAD: formatQuantityCopJs(item.cantNum),
+      'VALOR UNITARIO': formatCurrencyCopJs(item.unitNum),
+      'VALOR TOTAL': formatCurrencyCopJs(item.totNum, isNC),
       'TRM FACTURA': trmStr,
       TIPO: tipo,
       OBSERVACIONES: observaciones,
@@ -1096,7 +1632,10 @@ function parsePageLinesJs(lines, pageNum) {
       'NOTA CREDITO': 'NA',
       NOTA: refDoc,
       is_nc: isNC,
-      has_credit_note: false
+      has_credit_note: false,
+      read_with_ocr: ocr,
+      total_corrected: check.corrected,
+      review_warning: warnings.length ? warnings.join('; ') : null
     });
   });
 
@@ -1121,12 +1660,38 @@ async function startProcessingPdf() {
     const extractedRows = [];
     const documents = [];
     const zip = new JSZip();
+    lastPdfDiagnostics = [];
 
+    // 1) Texto de cada página con PDF.js
+    const pageLines = [];
     for (let p = 1; p <= totalPages; p++) {
-      showProgress(`Procesando página ${p} de ${totalPages}...`, 20 + Math.floor((p / totalPages) * 65));
+      showProgress(`Leyendo texto de la página ${p} de ${totalPages}...`, 20 + Math.floor((p / totalPages) * 10));
       const page = await pdfJsDoc.getPage(p);
-      const lines = await extractLinesFromPage(page);
-      const pageRows = parsePageLinesJs(lines, p);
+      pageLines[p] = await extractLinesFromPage(page);
+    }
+
+    // 2) Las páginas sin texto (impresas como imagen) se leen con OCR, varias a la vez
+    const ocrPageNums = [];
+    for (let p = 1; p <= totalPages; p++) {
+      if (pageLines[p].join('').replace(/\s+/g, '').length < OCR_MIN_TEXT_CHARS) ocrPageNums.push(p);
+    }
+    const ocrPages = ocrPageNums.length;
+    if (ocrPages > 0) {
+      showProgress(`El PDF no trae texto en ${ocrPages} página(s). Leyéndolas como imagen (OCR); puede tardar unos minutos...`, 30);
+      const ocrLines = await ocrPagesInParallel(pdfJsDoc, ocrPageNums, (done, total) => {
+        showProgress(`Leyendo con OCR: ${done} de ${total} páginas...`, 30 + Math.floor((done / total) * 55));
+      });
+      ocrLines.forEach((lines, p) => { pageLines[p] = lines; });
+      await terminateOcrWorker();
+    }
+
+    // 3) Interpretar cada página y separarla en su propio PDF
+    for (let p = 1; p <= totalPages; p++) {
+      showProgress(`Organizando documento ${p} de ${totalPages}...`, 85 + Math.floor((p / totalPages) * 5));
+      const usedOcr = ocrPageNums.includes(p);
+      const lines = pageLines[p];
+      const pageRows = parsePageLinesJs(lines, p, { ocr: usedOcr });
+      lastPdfDiagnostics.push({ page: p, ocr: usedOcr, lines, rows: pageRows });
 
       // Crear archivo PDF individual de 1 página usando PDF-lib
       const singlePdf = await PDFLib.PDFDocument.create();
@@ -1161,9 +1726,12 @@ async function startProcessingPdf() {
 
     hideProgress();
     displayResults();
-    showToast(`¡PDF dividido con éxito en ${documents.length} archivos con sus nombres oficiales!`, 'success');
+    const ocrNote = ocrPages > 0 ? ` (${ocrPages} páginas leídas con OCR)` : '';
+    showToast(`¡PDF dividido con éxito en ${documents.length} archivos con sus nombres oficiales!${ocrNote}`, 'success');
+    reportReviewWarnings(extractedRows);
 
   } catch (err) {
+    await terminateOcrWorker();
     hideProgress();
     showToast('Error al procesar PDF: ' + err.message, 'error');
   }
@@ -1198,8 +1766,8 @@ async function startProcessingZip() {
 
         for (let p = 1; p <= numPages; p++) {
           const page = await pdfJsDoc.getPage(p);
-          const lines = await extractLinesFromPage(page);
-          const pageRows = parsePageLinesJs(lines, count);
+          const { lines, ocr } = await getPageLines(page);
+          const pageRows = parsePageLinesJs(lines, count, { ocr });
 
           pageRows.forEach(rowItem => {
             rowItem.doc_id = docId;
@@ -1231,8 +1799,8 @@ async function startProcessingZip() {
 
         for (let p = 1; p <= numPages; p++) {
           const page = await pdfJsDoc.getPage(p);
-          const lines = await extractLinesFromPage(page);
-          const pageRows = parsePageLinesJs(lines, count);
+          const { lines, ocr } = await getPageLines(page);
+          const pageRows = parsePageLinesJs(lines, count, { ocr });
 
           pageRows.forEach(rowItem => {
             rowItem.doc_id = docId;
@@ -1247,13 +1815,16 @@ async function startProcessingZip() {
       }
     }
 
+    await terminateOcrWorker();
     currentDocuments = documents;
     currentTableRows = sortRowsJs(linkCreditNotesToInvoicesClient(extractedRows), 'FECHA FACTURA', 'asc');
 
     hideProgress();
     displayResults();
     showToast(`¡Cargados ${documents.length} archivos con sus valores reales extraídos!`, 'success');
+    reportReviewWarnings(extractedRows);
   } catch (err) {
+    await terminateOcrWorker();
     hideProgress();
     showToast('Error: ' + err.message, 'error');
   }
@@ -1263,6 +1834,7 @@ async function startProcessingZip() {
 function displayResults() {
   isNCApplied = false;
   processedNCTableRows = [];
+  reportReviewWarnings([]);
   currentAuditLog = [];
 
   document.getElementById('bannerNCStatus').classList.add('hidden');
@@ -1894,8 +2466,12 @@ function renderTableRows(filtered, totalSourceCount) {
       ? `<button onclick="openPreviewModal('${r['doc_id']}', '${escapeHtml(r['filename'])}')" class="p-1 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition" title="Ver PDF"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button>`
       : `<span class="text-slate-300">-</span>`;
 
+    const reviewMark = r['review_warning']
+      ? `<span class="text-amber-600" title="Revisar: ${escapeHtml(r['review_warning'])}">⚠ </span>`
+      : '';
+
     tr.innerHTML = `
-      <td class="font-bold">${escapeHtml(r['FACTURA'] || '')}</td>
+      <td class="font-bold">${reviewMark}${escapeHtml(r['FACTURA'] || '')}</td>
       <td>${escapeHtml(r['FECHA FACTURA'] || '')}</td>
       <td>${escapeHtml(r['PERIODO'] || '')}</td>
       <td title="${escapeHtml(r['CLIENTE'] || '')}" class="font-medium">${escapeHtml(r['CLIENTE'] || '')}</td>

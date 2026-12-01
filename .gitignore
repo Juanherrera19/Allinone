@@ -1,0 +1,15 @@
+# Credenciales locales (token de Telegram, clave de XM): nunca se suben
+config_local.py
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Salidas locales del flujo de precio de bolsa (en GitHub se generan con el workflow)
+outputs/
+
+# Configuración local de Claude Code
+.claude/settings.local.json

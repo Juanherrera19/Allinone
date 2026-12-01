@@ -10,6 +10,8 @@ Esta carpeta **`Ghp/`** contiene la versión **100% estática e independiente pa
 * Por esta razón, todo el procesamiento de esta versión se realiza **directamente en el navegador del usuario**:
   * **Lectura y Escritura de Excel (.xlsx):** Desarrollado con **SheetJS (xlsx.full.min.js)**, soportando libros con múltiples hojas, fórmulas y fechas.
   * **División y Creación de PDFs:** Utiliza **PDF-Lib** y **PDF.js** para renderizar, extraer y separar páginas.
+  * **PDFs sin texto (impresos como imagen):** Si una página no trae texto (por ejemplo, la factura se imprimió desde iSiigo en el navegador), se lee con OCR usando **Tesseract.js** en español, varias páginas a la vez. Tarda unos segundos por página y la primera vez descarga el lector.
+  * **Verificación de valores:** El total de cada documento se compara con "Valor en Letras", "Total a Pagar" y la cuota de pago. Si el OCR leyó mal una cifra y las demás lecturas coinciden entre sí, se corrige; si no hay forma de confirmarlo, aparece un aviso amarillo con los documentos que hay que revisar contra el PDF.
   * **Empaquetado ZIP:** Utiliza **JSZip** para comprimir y descargar los PDFs organizados.
   * **Dashboard y Gráficos:** Impulsado por **Chart.js** y **Tailwind CSS**.
   * **Seguridad y Privacidad Total:** Ningún archivo viaja a servidores externos; todo se procesa localmente en la memoria RAM del navegador del usuario.
