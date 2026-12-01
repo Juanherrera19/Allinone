@@ -33,6 +33,7 @@ ALL IN ONE/
 ├── .github/workflows/main.yml    Ejecución diaria del precio de bolsa
 ├── Precio.txt                    Precio de escasez vigente (lo lee processor.py)
 ├── config_local.py               Credenciales locales de Telegram y XM (no publicar)
+├── actualizar_repositorio.ps1    Sube los cambios a GitHub (commit + push) sin subir claves
 ├── requirements.txt              Dependencias Python
 └── verify_new_rule.py, inspect_exact_target.py
                                   Scripts de prueba de la regla de reparto de contratos de compra
@@ -173,9 +174,36 @@ Otras variables opcionales:
 | `OUTPUT_DIR` | Carpeta de salida del JSON y el PNG (por defecto `outputs`). |
 | `CORS_ORIGIN` | Origen permitido por la API Flask (por defecto `*`). |
 
-`config_local.py` contiene el token de Telegram y la clave de XM. No hay `.gitignore` en la raíz, así que hay que excluirlo antes de subir el proyecto a GitHub.
+`config_local.py` contiene el token de Telegram y la clave de XM. Está en `.gitignore`, pero ya estaba publicado en el repositorio (que es público) desde antes. Es probable que el workflow diario lo esté usando, porque el código se armó para funcionar sin secretos de GitHub. Para quitarlo sin dejar de recibir el aviso de Telegram:
+
+1. Crear un token nuevo para el bot en @BotFather (el actual quedó visible en el historial de GitHub).
+2. Ponerlo en `config_local.py` en el equipo y en GitHub, en **Settings → Secrets and variables → Actions**, como `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID`.
+3. Ejecutar `.\actualizar_repositorio.ps1 -QuitarCredenciales -Mensaje "Quitar credenciales del repositorio"`.
 
 ---
+
+## Actualizar el repositorio
+
+El proyecto está en [github.com/Juanherrera19/Allinone](https://github.com/Juanherrera19/Allinone). Para subir cambios se usa el script `actualizar_repositorio.ps1` de la raíz. Muestra qué archivos cambiaron, pide confirmación, trae lo nuevo de GitHub (por ejemplo, los datos que guarda el workflow diario) y sube el commit. Nunca sube archivos con claves.
+
+```powershell
+.\actualizar_repositorio.ps1 -Mensaje "Describe aquí el cambio"
+```
+
+Otras opciones:
+
+| Opción | Uso |
+| :--- | :--- |
+| `-SoloRevisar` | Muestra qué se subiría, sin hacer commit ni push. |
+| `-SinConfirmar` | Sube sin preguntar. |
+| `-Remoto <enlace>` | Conecta la carpeta con un repositorio (solo la primera vez en otro equipo). |
+| `-QuitarCredenciales` | Quita `config_local.py` de GitHub y lo conserva en el equipo. |
+
+Si PowerShell no deja ejecutar scripts, se habilita una sola vez para el usuario:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
 
 ## Publicación en GitHub Pages
 
