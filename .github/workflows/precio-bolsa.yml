@@ -25,14 +25,14 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r herramientas/precio-bolsa/requirements.txt
 
       - name: Run month-change alert (best-effort)
-        run: python scripts/check_month_alert.py
+        run: python herramientas/precio-bolsa/scripts/check_month_alert.py
         continue-on-error: true
 
       - name: Run price workflow
-        run: python scripts/run_price.py --date tomorrow
+        run: python herramientas/precio-bolsa/scripts/run_price.py --date tomorrow
         env:
           # If you prefer to override credentials in Actions, set these secrets in the repository.
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
@@ -43,8 +43,8 @@ jobs:
       - name: Copy generated data to docs
         run: |
           mkdir -p docs/data
-          cp -v data/*.json docs/data/ || true
-          cp -v data/*.png docs/data/ || true
+          cp -v herramientas/precio-bolsa/data/*.json docs/data/ || true
+          cp -v herramientas/precio-bolsa/data/*.png docs/data/ || true
 
       - name: Commit and push data
         run: |

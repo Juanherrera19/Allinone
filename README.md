@@ -5,7 +5,7 @@ Portal web que reúne en un solo lugar las herramientas diarias de operación, f
 El proyecto tiene dos partes:
 
 1. **Portal web estático (`docs/`)**: todo el trabajo con Excel, PDF, CSV y TXT ocurre en el navegador. Los archivos que se cargan no salen del equipo. Se publica en GitHub Pages.
-2. **Automatización en Python (`src/`, `scripts/`)**: consulta el precio de bolsa en XM, genera el gráfico, lo envía por Telegram y deja los datos listos para que el portal los muestre. Corre a diario con GitHub Actions o, en local, a través de una API pequeña en Flask.
+2. **Automatización en Python (`herramientas/precio-bolsa/`)**: consulta el precio de bolsa en XM, genera el gráfico, lo envía por Telegram y deja los datos listos para que el portal los muestre. Está pensada para correr a diario con GitHub Actions o, en local, a través de una API pequeña en Flask.
 
 ---
 
@@ -13,31 +13,63 @@ El proyecto tiene dos partes:
 
 ```text
 ALL IN ONE/
-├── docs/                         Portal web (raíz de GitHub Pages)
-│   ├── index.html                Portal principal: menú lateral y herramientas integradas
-│   ├── data/                     Datos que lee el portal (precio_actual.json, historico.json, catálogos)
-│   ├── facturacion-venta/        Gestor de facturas y notas crédito   (tiene README propio)
-│   ├── planos-promigas/          Planos de capacidad Promigas          (tiene README propio)
-│   └── planos-sui/               Planos de información comercial SUI   (tiene README propio)
-├── src/                          Módulos Python del precio de bolsa
-│   ├── xm_pydataxm.py            Consulta XM con la librería oficial pydataxm (opción principal)
-│   ├── xm_api.py                 Cliente HTTP genérico para XM (respaldo si falla pydataxm)
-│   ├── processor.py              Calcula promedio, máximo, mínimo y umbral; genera el gráfico PNG
-│   ├── telegram_bot.py           Envío de fotos y mensajes a Telegram
-│   └── api_runner.py             API Flask local (puerto 5000) que usa el portal
-├── scripts/
-│   ├── run_price.py              Flujo completo: XM → reporte → JSON → Telegram → commit
-│   └── check_month_alert.py      Aviso por Telegram el último día del mes
-├── data/                         Salidas del flujo Python y copias de catálogos
-├── history/history.json          Histórico heredado (hoy no se usa)
-├── .github/workflows/main.yml    Ejecución diaria del precio de bolsa
-├── Precio.txt                    Precio de escasez vigente (lo lee processor.py)
-├── config_local.py               Credenciales locales de Telegram y XM (no publicar)
-├── actualizar_repositorio.ps1    Sube los cambios a GitHub (commit + push) sin subir claves
-├── requirements.txt              Dependencias Python
-└── verify_new_rule.py, inspect_exact_target.py
-                                  Scripts de prueba de la regla de reparto de contratos de compra
+├── README.md
+├── actualizar_repositorio.ps1        Sube los cambios a GitHub (commit + push) sin subir claves
+├── config_local.py                   Credenciales locales de Telegram y XM (ver "Configuración y credenciales")
+├── .gitignore
+├── .github/workflows/precio-bolsa.yml   Ejecución diaria del precio de bolsa
+│
+├── docs/                             Portal web: es la raíz de GitHub Pages (las URLs públicas salen de aquí)
+│   ├── index.html                    Solo el HTML del portal: menú lateral y pantallas de cada herramienta
+│   ├── css/portal.css                Estilos del portal
+│   ├── js/                           Código del portal, un archivo por herramienta (se cargan en este orden)
+│   │   ├── portal.js                     Precio de bolsa, utilidades compartidas, menú, despacho,
+│   │   │                                 multidespacho y ejecución de contratos
+│   │   ├── nominacion-atk.js             Diario · ATK · Nominación
+│   │   ├── registro-operativo.js         Diario · Registro operativo (ATK y GEAM)
+│   │   ├── segas-registro-operativo.js   Planos SEGAS · Registro operativo
+│   │   ├── planos-tgi.js                 Planos TGI
+│   │   ├── arranque.js                   Inicia Registro operativo, SEGAS y TGI (debe ir después de ellos)
+│   │   └── correo-cuenta-balance.js      Correo cuenta de balance
+│   ├── data/                         Datos que lee el portal (precio_actual.json, historico.json, catálogos)
+│   ├── facturacion-venta/            Gestor de facturas y notas crédito   (tiene README propio)
+│   ├── planos-promigas/              Planos de capacidad Promigas          (tiene README propio)
+│   └── planos-sui/                   Planos de información comercial SUI   (tiene README propio)
+│
+└── herramientas/                     Programas que corren fuera del navegador (no se publican en la página)
+    ├── precio-bolsa/                 Automatización del precio de bolsa (Python)
+    │   ├── requirements.txt          Dependencias Python
+    │   ├── Precio.txt                Precio de escasez vigente
+    │   ├── scripts/
+    │   │   ├── run_price.py          Flujo completo: XM → reporte → JSON → Telegram → commit
+    │   │   └── check_month_alert.py  Aviso por Telegram el último día del mes
+    │   ├── src/
+    │   │   ├── xm_pydataxm.py        Consulta XM con la librería oficial pydataxm (opción principal)
+    │   │   ├── xm_api.py             Cliente HTTP genérico para XM (respaldo si falla pydataxm)
+    │   │   ├── processor.py          Calcula promedio, máximo, mínimo y umbral; genera el gráfico PNG
+    │   │   ├── telegram_bot.py       Envío de fotos y mensajes a Telegram
+    │   │   └── api_runner.py         API Flask local (puerto 5000) que usa el portal
+    │   └── data/                     Salidas de run_price.py (se crea al ejecutarlo)
+    └── pruebas/                      Scripts de prueba de la regla de reparto de contratos de compra
+        ├── verify_new_rule.py
+        └── inspect_exact_target.py
 ```
+
+### Dónde cambiar cada cosa del portal
+
+| Si quieres cambiar… | Archivo |
+| :--- | :--- |
+| Textos, botones o campos de una pantalla | `docs/index.html` |
+| Colores, tamaños o diseño | `docs/css/portal.css` |
+| Nominación ATK | `docs/js/nominacion-atk.js` |
+| Registro operativo (Diario) | `docs/js/registro-operativo.js` |
+| Planos SEGAS · Registro operativo | `docs/js/segas-registro-operativo.js` |
+| Planos TGI | `docs/js/planos-tgi.js` |
+| Correo cuenta de balance | `docs/js/correo-cuenta-balance.js` |
+| Precio de bolsa, despacho, multidespacho, ejecución de contratos, menú | `docs/js/portal.js` |
+| Facturación venta, Planos SUI, Planos Promigas | Su carpeta dentro de `docs/` |
+
+Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y comparten las mismas variables y funciones, como si fueran uno solo. No hay que cambiar ese orden: `arranque.js` usa funciones de los archivos anteriores.
 
 ---
 
@@ -97,18 +129,20 @@ Facturación venta, Planos Promigas y Planos SUI son aplicaciones independientes
 ## Flujo automático del Precio de Bolsa
 
 ```text
-GitHub Actions (06:00 UTC, todos los días)
+GitHub Actions (06:00 UTC, todos los días) — .github/workflows/precio-bolsa.yml
   1. check_month_alert.py  → si mañana cambia el mes, avisa por Telegram que revisen el precio de escasez
   2. run_price.py --date tomorrow
        a. Consulta en XM la serie horaria de costo marginal (24 valores)
           (pydataxm; si no está disponible, el cliente HTTP de xm_api.py)
-       b. Lee el precio de escasez de Precio.txt (o de la variable PRICE_ESC)
+       b. Lee el precio de escasez de herramientas/precio-bolsa/Precio.txt (o de la variable PRICE_ESC)
        c. Calcula promedio, máximo, mínimo, umbral (95 % del precio de escasez)
           y las horas que lo superan
        d. Genera el gráfico PNG y lo envía a Telegram
-       e. Escribe data/precio_actual.json y agrega el día a data/historico.json
-  3. Copia data/*.json y data/*.png a docs/data/ y hace commit para que el portal los lea
+       e. Escribe herramientas/precio-bolsa/data/precio_actual.json y agrega el día a herramientas/precio-bolsa/data/historico.json
+  3. Copia herramientas/precio-bolsa/data/*.json y *.png a docs/data/ y hace commit para que el portal los lea
 ```
+
+**Estado actual:** el workflow no está corriendo. GitHub no lo inicia porque la cuenta está bloqueada por un problema de facturación ("your account is locked due to a billing issue"); hay que resolverlo en **Settings → Billing** de la cuenta de GitHub. Además, hasta la reorganización `run_price.py` fallaba al importar sus módulos (`No module named 'src'`); eso ya quedó corregido.
 
 ---
 
@@ -131,22 +165,22 @@ Las librerías del portal y de las subaplicaciones (Chart.js, SheetJS, JSZip, ht
 Instalar dependencias (Python 3.11):
 
 ```powershell
-pip install -r requirements.txt
+pip install -r herramientas/precio-bolsa/requirements.txt
 ```
 
-Ejecutar el flujo para un día:
+Ejecutar el flujo para un día (envía a Telegram y hace commit y push, igual que en GitHub Actions):
 
 ```powershell
-python scripts/run_price.py --date 2026-12-02
+python herramientas/precio-bolsa/scripts/run_price.py --date 2026-12-02
 ```
 
 Levantar la API local que usan los botones "Guardar en servidor" del portal:
 
 ```powershell
-python src/api_runner.py
+python herramientas/precio-bolsa/src/api_runner.py
 ```
 
-Se ejecuta desde la raíz del proyecto, porque la API llama a `scripts/run_price.py` con ruta relativa. El portal la busca en `http://localhost:5000`; para otra dirección se define `window.API_BASE_URL` antes de cargar el portal.
+Los scripts encuentran sus módulos, `Precio.txt` y `config_local.py` por su propia ubicación, así que se pueden ejecutar desde cualquier carpeta. El portal busca la API en `http://localhost:5000`; para otra dirección se define `window.API_BASE_URL` antes de cargar el portal.
 
 | Endpoint | Método | Uso |
 | :--- | :--- | :--- |
@@ -169,12 +203,12 @@ Otras variables opcionales:
 
 | Variable | Uso |
 | :--- | :--- |
-| `PRICE_FILE` | Ruta del archivo con el precio de escasez (por defecto `Precio.txt`). |
+| `PRICE_FILE` | Ruta del archivo con el precio de escasez (por defecto `herramientas/precio-bolsa/Precio.txt`). |
 | `PRICE_ESC` | Precio de escasez si no existe el archivo. |
-| `OUTPUT_DIR` | Carpeta de salida del JSON y el PNG (por defecto `outputs`). |
+| `OUTPUT_DIR` | Carpeta de salida del JSON y el PNG (por defecto `herramientas/precio-bolsa/outputs`). |
 | `CORS_ORIGIN` | Origen permitido por la API Flask (por defecto `*`). |
 
-`config_local.py` contiene el token de Telegram y la clave de XM. Está en `.gitignore`, pero ya estaba publicado en el repositorio (que es público) desde antes. Es probable que el workflow diario lo esté usando, porque el código se armó para funcionar sin secretos de GitHub. Para quitarlo sin dejar de recibir el aviso de Telegram:
+`config_local.py` contiene el token de Telegram y la clave de XM. Está en `.gitignore`, pero ya estaba publicado en el repositorio (que es público) desde antes. Se queda en la raíz a propósito: si se moviera, el script de actualización lo quitaría de GitHub, y el workflow lo necesitaría mientras no haya secretos configurados. Para quitarlo sin dejar de recibir el aviso de Telegram:
 
 1. Crear un token nuevo para el bot en @BotFather (el actual quedó visible en el historial de GitHub).
 2. Ponerlo en `config_local.py` en el equipo y en GitHub, en **Settings → Secrets and variables → Actions**, como `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID`.
@@ -224,16 +258,15 @@ Los README de cada subaplicación explican cómo publicarlas por separado. Las r
 | :--- | :--- |
 | `docs/data/precio_actual.json` | Último precio de bolsa calculado: serie de 24 horas, promedio, máximo, mínimo, precio de escasez, umbral y horas que lo superan. |
 | `docs/data/historico.json` | Histórico diario del precio de bolsa (un registro por fecha, sin duplicados). |
-| `data/catalogos_bmc.json` | Catálogos de la BMC: puntos SNT, puntos de salida, operadores, tipos de demanda, sectores de consumo y modalidades contractuales. |
-| `data/contratos_config.json` | Reglas y contratos de venta y compra que usan Ejecución de contratos y Planos SEGAS. |
+| `docs/data/catalogos_bmc.json` | Catálogos de la BMC: puntos SNT, puntos de salida, operadores, tipos de demanda, sectores de consumo y modalidades contractuales. Copia de referencia: el portal trae sus catálogos dentro del código. |
+| `docs/data/contratos_config.json` | Reglas y contratos de venta y compra de Ejecución de contratos y Planos SEGAS. Copia de referencia: el portal la guarda en el navegador y se puede exportar o importar desde la herramienta. |
 | `docs/planos-sui/data/referencia_sui_segas_procedencia.xlsx` | Referencia de procedencia SUI/SEGAS que usa Planos SUI. |
 
 ---
 
 ## Observaciones pendientes
 
-- `PRECIO DE BOLSA - AUTO.py` está vacío. `telegram_bot.py` todavía intenta leer credenciales de ese archivo como último recurso.
+- El workflow diario no corre por el bloqueo de facturación de la cuenta de GitHub (ver "Flujo automático del Precio de Bolsa").
 - `/api/run` envía la variable `SEND_TELEGRAM`, pero `run_price.py` no la lee y siempre intenta enviar a Telegram.
 - El portal aún no llama a `/api/send_despacho`.
-- `history/history.json` y la función `append_history` de `processor.py` ya no se usan; el histórico vive en `data/historico.json`.
-- `verify_new_rule.py` e `inspect_exact_target.py` comparan contra archivos en `C:\EXPORTADO\EJECUCION\GEAM\COMPRA\`, así que solo funcionan en el equipo que tiene esa carpeta.
+- Los scripts de `herramientas/pruebas/` comparan contra archivos en `C:\EXPORTADO\EJECUCION\GEAM\COMPRA\`, así que solo funcionan en el equipo que tiene esa carpeta.
