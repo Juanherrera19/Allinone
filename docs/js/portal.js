@@ -2118,7 +2118,7 @@
          ========================================================================== */
 
       const DEFAULT_CONTRATOS_CONFIG = {
-  "version": "1.1",
+  "version": "1.0",
   "descripcion": "Configuración de Contratos de Venta y Compra para Reporte de Ejecución (SEGAS / BMC)",
   "reglas": {
     "distribucion_cantidad": {
@@ -2158,47 +2158,38 @@
   "contratos_venta": [
     {
       "id_interno": "V1",
-      "contrato": "GEAM-EPM-CI-S9-2027",
-      "operacion": 140007,
+      "operacion": 121786,
       "id": 189568,
-      "punto_entrega": "SINU-9",
-      "cod_punto_entrega": 495,
+      "punto_entrega": "JOBO",
+      "cod_punto_entrega": 45,
       "cantidad_contrato": 5000,
-      "precio": 12.30,
+      "precio": 11.15,
       "cliente_asociado": "EPM",
       "regla_calculo": "EPM",
-      "fecha_inicio": "2026-12-01",
-      "fecha_fin": "2027-11-30",
       "activo": true
     },
     {
       "id_interno": "V2",
-      "contrato": "GEAM-SG-CI-S9-2027",
-      "operacion": 140012,
+      "operacion": 124595,
       "id": 189574,
-      "punto_entrega": "SINU-9",
-      "cod_punto_entrega": 495,
-      "cantidad_contrato": 5000,
-      "precio": 8.37,
-      "cliente_asociado": "SURTIGAS",
+      "punto_entrega": "JOBO",
+      "cod_punto_entrega": 45,
+      "cantidad_contrato": 4000,
+      "precio": 7.82,
+      "cliente_asociado": "GASCARIBE/SURTIGAS",
       "regla_calculo": "GC_SURTI_50",
-      "fecha_inicio": "2026-12-01",
-      "fecha_fin": "2027-11-30",
       "activo": true
     },
     {
       "id_interno": "V3",
-      "contrato": "GEAM-GC-CI-S9-2027",
-      "operacion": 140015,
+      "operacion": 124596,
       "id": 189577,
-      "punto_entrega": "SINU-9",
-      "cod_punto_entrega": 495,
-      "cantidad_contrato": 5000,
-      "precio": 8.37,
-      "cliente_asociado": "GASCARIBE",
+      "punto_entrega": "JOBO",
+      "cod_punto_entrega": 45,
+      "cantidad_contrato": 4000,
+      "precio": 7.82,
+      "cliente_asociado": "GASCARIBE/SURTIGAS",
       "regla_calculo": "GC_SURTI_50",
-      "fecha_inicio": "2026-12-01",
-      "fecha_fin": "2027-11-30",
       "activo": true
     }
   ],
@@ -2466,18 +2457,22 @@
         fechaFormatoSlash: ''
       };
 
-      // Una configuracion guardada o importada de una version anterior trae los contratos de venta
-      // viejos (otros Id Registro): se cambian por los de esta version y se conservan los de compra.
-      function ejecucionActualizarVentas(config){
-        if(!config || config.version === DEFAULT_CONTRATOS_CONFIG.version) return false;
-        config.contratos_venta = JSON.parse(JSON.stringify(DEFAULT_CONTRATOS_CONFIG.contratos_venta));
-        config.version = DEFAULT_CONTRATOS_CONFIG.version;
-        return true;
-      }
-
-      // Un contrato con vigencia solo se ejecuta entre su fecha inicial y final (fechas AAAA-MM-DD).
-      function ejecucionVentaVigente(cv, fecha){
-        return !(cv.fecha_inicio && fecha < cv.fecha_inicio) && !(cv.fecha_fin && fecha > cv.fecha_fin);
+      // Nuevos Id Registro de los contratos de venta (diciembre 2026): la configuracion guardada en el
+      // navegador solo cambia el Id; lo demas queda como estaba. La "version 1.1" la dejo un cambio que
+      // se revirtio (punto, precios y vigencias nuevas): esa venta vuelve a la de fabrica.
+      const EJEC_IDS_VENTA_NUEVOS = {168440: 189568, 172100: 189574, 172101: 189577};
+      function ejecucionCambiarIdsVenta(config){
+        if(!config || !Array.isArray(config.contratos_venta)) return false;
+        if(config.version === '1.1'){
+          config.contratos_venta = JSON.parse(JSON.stringify(DEFAULT_CONTRATOS_CONFIG.contratos_venta));
+          config.version = DEFAULT_CONTRATOS_CONFIG.version;
+          return true;
+        }
+        let cambio = false;
+        config.contratos_venta.forEach(cv => {
+          if(EJEC_IDS_VENTA_NUEVOS[cv.id]){ cv.id = EJEC_IDS_VENTA_NUEVOS[cv.id]; cambio = true; }
+        });
+        return cambio;
       }
 
       function ejecucionContratosCargarConfig(){
@@ -2485,7 +2480,7 @@
           const saved = localStorage.getItem('geam_contratos_config');
           if(saved) {
             ejecucionConfig = JSON.parse(saved);
-            if(ejecucionActualizarVentas(ejecucionConfig)){
+            if(ejecucionCambiarIdsVenta(ejecucionConfig)){
               localStorage.setItem('geam_contratos_config', JSON.stringify(ejecucionConfig));
             }
             // Si el localStorage guardado contiene contratos de OTROS, borrarlos completamente
@@ -2755,7 +2750,7 @@
 
         ejecucionConfig.contratos_venta.forEach(cv => {
           let cantAut = 0;
-          if(cv.activo === false || !ejecucionVentaVigente(cv, fechaVal)){
+          if(cv.activo === false){
             cantAut = 0;
           } else if(cv.regla_calculo === 'EPM'){
             cantAut = L11;
@@ -3040,7 +3035,7 @@
       function ejecucionRenderVentas(ventas, totalMBTU, totalValor){
         const ventasActivas = ventas.filter(v => v.activo !== false && v.cantidad_autorizada > 0);
         const rowsHtml = (ventasActivas.length === 0)
-          ? `<tr><td colspan="9" style="text-align:center;color:#64748b;padding:12px">No hay contratos de venta activos y vigentes para el ${htmlEscape(ejecucionState.fechaFormatoSlash)}</td></tr>`
+          ? `<tr><td colspan="9" style="text-align:center;color:#64748b;padding:12px">No hay contratos de venta activos</td></tr>`
           : ventasActivas.map(v => `
             <tr style="font-weight:600">
               <td>${v.operacion}</td>
@@ -3215,7 +3210,7 @@
                 <td><input type="number" id="${p}cfg-v-cod-${i}" value="${cv.cod_punto_entrega}" style="width:70px" /></td>
                 <td><input type="number" id="${p}cfg-v-cant-${i}" value="${cv.cantidad_contrato}" style="width:90px" /></td>
                 <td><input type="number" step="0.01" id="${p}cfg-v-precio-${i}" value="${cv.precio}" style="width:80px" /></td>
-                <td><span style="font-size:11px">${cv.regla_calculo}</span>${cv.fecha_inicio || cv.fecha_fin ? `<br><span style="font-size:11px;color:#64748b">${htmlEscape(cv.fecha_inicio || '…')} a ${htmlEscape(cv.fecha_fin || '…')}</span>` : ''}</td>
+                <td><span style="font-size:11px">${cv.regla_calculo}</span></td>
                 <td><input type="checkbox" id="${p}cfg-v-act-${i}" ${cv.activo ? 'checked' : ''} /></td>
               </tr>
             `).join('');
@@ -3304,7 +3299,7 @@
           try {
             const imported = JSON.parse(e.target.result);
             if(imported && imported.contratos_venta && imported.contratos_compra){
-              ejecucionActualizarVentas(imported);
+              ejecucionCambiarIdsVenta(imported);
               // Filtrar posibles contratos OTROS en importaciones
               imported.contratos_venta = imported.contratos_venta.filter(
                 cv => cv.cliente_asociado !== 'OTROS' && cv.cliente_asociado !== 'OTRO'
