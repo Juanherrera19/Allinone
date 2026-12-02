@@ -335,18 +335,18 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
       #precio-save-server:hover:not(:disabled) {
         box-shadow: 0 6px 16px rgba(11, 90, 136, 0.4) !important;
       }
-      #multidespacho-export {
+      #multidespacho-export, #multiprecio-export {
         background: linear-gradient(135deg, #2d9c6b 0%, #15803d 100%) !important;
         box-shadow: 0 2px 6px rgba(45, 156, 107, 0.28) !important;
       }
-      #multidespacho-export:hover:not(:disabled) {
+      #multidespacho-export:hover:not(:disabled), #multiprecio-export:hover:not(:disabled) {
         box-shadow: 0 6px 16px rgba(45, 156, 107, 0.42) !important;
       }
-      #multidespacho-export-zip {
+      #multidespacho-export-zip, #multiprecio-copy {
         background: linear-gradient(135deg, #0b5a88 0%, #0369a1 100%) !important;
         box-shadow: 0 2px 6px rgba(11, 90, 136, 0.28) !important;
       }
-      #multidespacho-export-zip:hover:not(:disabled) {
+      #multidespacho-export-zip:hover:not(:disabled), #multiprecio-copy:hover:not(:disabled) {
         box-shadow: 0 6px 16px rgba(11, 90, 136, 0.4) !important;
       }
       .nominacion-copiar {
@@ -695,19 +695,19 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
         color: #ffffff !important;
         font-weight: 600;
       }
-      #multidespacho-zip {
+      #multidespacho-zip, #multiprecio-zip {
         padding: 7px 10px;
         background: #f8fafc;
         border: 1.5px dashed #cbd5e1;
         border-radius: 8px;
         transition: all 0.2s ease;
       }
-      #multidespacho-zip:hover {
+      #multidespacho-zip:hover, #multiprecio-zip:hover {
         border-color: #0284c7;
         background: #f0f9ff;
         box-shadow: 0 2px 8px rgba(2, 132, 199, 0.1);
       }
-      #multidespacho-status, #despacho-status, #manual-status {
+      #multidespacho-status, #despacho-status, #manual-status, #multiprecio-status {
         padding: 7px 14px;
         background: #f1f5f9;
         border: 1px solid #cbd5e1;
@@ -987,6 +987,26 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
       .multidespacho-summary{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0;color:var(--muted)}
 
       .multidespacho-table{overflow:auto}
+
+      /* Multiprecio: solo 2 campos, el del ZIP más ancho (en celular la regla de .multidespacho-grid lo deja en 1 columna) */
+      .multiprecio-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+
+      /* Multiprecio: tabla de mínimo, promedio y máximo por archivo */
+      .multiprecio-tabla{border-collapse:collapse;width:100%;min-width:520px;font-size:13.5px}
+
+      .multiprecio-tabla th{background:#f1f5f9;color:#334155;font-weight:700;text-align:left;padding:8px 10px;border-bottom:2px solid #cbd5e1;white-space:nowrap}
+
+      .multiprecio-tabla td{padding:7px 10px;border-bottom:1px solid #e6e9ed;white-space:nowrap}
+
+      .multiprecio-tabla .num{text-align:right;font-variant-numeric:tabular-nums}
+
+      .multiprecio-tabla tbody tr:hover{background:#faf5ff}
+
+      .multiprecio-errores{margin-top:12px;padding:10px 12px;border:1px solid #fcd34d;border-radius:6px;background:#fffbeb;color:#92400e;font-size:13px}
+
+      .multiprecio-errores[hidden]{display:none}
+
+      .multiprecio-errores ul{margin:6px 0 0;padding-left:18px}
 
       #planos-promigas-tool[hidden], #facturacion-venta-tool[hidden], #planos-sui-tool[hidden]{display:none}
       #planos-promigas-tool, #facturacion-venta-tool, #planos-sui-tool{display:flex;flex-direction:column;margin-top:-8px}
@@ -1449,7 +1469,7 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
           border: 1px solid #cbd5e1 !important;
           background: #ffffff !important;
         }
-        #multidespacho-year {
+        #multidespacho-year, #multiprecio-year {
           width: 100% !important;
           max-width: 100% !important;
           min-width: 0 !important;
@@ -1462,7 +1482,7 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
           min-width: 0 !important;
           box-sizing: border-box !important;
         }
-        #multidespacho-zip {
+        #multidespacho-zip, #multiprecio-zip {
           width: 100% !important;
           max-width: 100% !important;
           min-width: 0 !important;
@@ -1476,7 +1496,9 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
           display: block !important;
         }
         #multidespacho-zip::file-selector-button,
-        #multidespacho-zip::-webkit-file-upload-button {
+        #multidespacho-zip::-webkit-file-upload-button,
+        #multiprecio-zip::file-selector-button,
+        #multiprecio-zip::-webkit-file-upload-button {
           padding: 6px 12px !important;
           font-size: 12.5px !important;
           border-radius: 6px !important;
@@ -1548,7 +1570,7 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
           justify-content: center !important;
           min-height: 44px !important;
         }
-        #multidespacho-status {
+        #multidespacho-status, #multiprecio-status {
           width: 100% !important;
           justify-content: center !important;
           box-sizing: border-box !important;

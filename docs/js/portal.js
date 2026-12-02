@@ -1230,6 +1230,12 @@
           boxShadow: '0 4px 14px rgba(7, 89, 133, 0.25)',
           html: makeBrandHtml('Multidespacho')
         },
+        'multiprecio': {
+          title: 'Multiprecio',
+          background: 'linear-gradient(135deg, #581c87 0%, #7e22ce 50%, #a855f7 100%)',
+          boxShadow: '0 4px 14px rgba(88, 28, 135, 0.25)',
+          html: makeBrandHtml('Multiprecio')
+        },
         'facturacion-venta': {
           title: 'Facturación venta',
           background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%)',
@@ -1340,6 +1346,7 @@
         const auto = tool === 'auto';
         const despacho = tool === 'despacho';
         const multidespacho = tool === 'multidespacho';
+        const multiprecio = tool === 'multiprecio';
         const correoBalance = tool === 'correo-balance';
         const ejecucionContratos = tool === 'ejecucion-contratos';
         const planosTgi = tool === 'planos-tgi';
@@ -1361,6 +1368,8 @@
         document.getElementById('manual-tool').hidden = tool !== 'manual';
         document.getElementById('despacho-tool').hidden = !despacho;
         document.getElementById('multidespacho-tool').hidden = !multidespacho;
+        const multiprecioTool = document.getElementById('multiprecio-tool');
+        if(multiprecioTool) multiprecioTool.hidden = !multiprecio;
         const cbToolEl = document.getElementById('correo-balance-tool');
         if(cbToolEl) cbToolEl.hidden = !correoBalance;
         document.getElementById('ejecucion-contratos-tool').hidden = !ejecucionContratos;
@@ -1379,6 +1388,8 @@
         document.getElementById('btn-price-manual').classList.toggle('active', tool === 'manual');
         document.getElementById('btn-despacho').classList.toggle('active', despacho);
         document.getElementById('btn-multidespacho').classList.toggle('active', multidespacho);
+        const btnMultiprecioNav = document.getElementById('btn-multiprecio');
+        if(btnMultiprecioNav) btnMultiprecioNav.classList.toggle('active', multiprecio);
         const btnCbNav = document.getElementById('btn-correo-balance');
         if(btnCbNav) btnCbNav.classList.toggle('active', correoBalance);
         const btnEjec = document.getElementById('btn-ejecucion-contratos');
@@ -1407,6 +1418,9 @@
       document.getElementById('btn-despacho').addEventListener('click', ()=>selectTool('despacho'));
 
       document.getElementById('btn-multidespacho').addEventListener('click', ()=>selectTool('multidespacho'));
+
+      const btnMultiprecioListener = document.getElementById('btn-multiprecio');
+      if(btnMultiprecioListener) btnMultiprecioListener.addEventListener('click', ()=>selectTool('multiprecio'));
 
       const btnCbListener = document.getElementById('btn-correo-balance');
       if(btnCbListener) btnCbListener.addEventListener('click', ()=>selectTool('correo-balance'));

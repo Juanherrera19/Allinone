@@ -30,7 +30,8 @@ ALL IN ONE/
 │   │   ├── segas-registro-operativo.js   Planos SEGAS · Registro operativo
 │   │   ├── planos-tgi.js                 Planos TGI
 │   │   ├── arranque.js                   Inicia Registro operativo, SEGAS y TGI (debe ir después de ellos)
-│   │   └── correo-cuenta-balance.js      Correo cuenta de balance
+│   │   ├── correo-cuenta-balance.js      Correo cuenta de balance
+│   │   └── multiprecio.js                Multiprecio (usa la lectura de TXT de portal.js)
 │   ├── data/                         Datos que lee el portal (precio_actual.json, historico.json, catálogos)
 │   ├── facturacion-venta/            Gestor de facturas y notas crédito   (tiene README propio)
 │   ├── planos-promigas/              Planos de capacidad Promigas          (tiene README propio)
@@ -66,10 +67,11 @@ ALL IN ONE/
 | Planos SEGAS · Registro operativo | `docs/js/segas-registro-operativo.js` |
 | Planos TGI | `docs/js/planos-tgi.js` |
 | Correo cuenta de balance | `docs/js/correo-cuenta-balance.js` |
+| Multiprecio | `docs/js/multiprecio.js` |
 | Precio de bolsa, despacho, multidespacho, ejecución de contratos, menú | `docs/js/portal.js` |
 | Facturación venta, Planos SUI, Planos Promigas | Su carpeta dentro de `docs/` |
 
-Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y comparten las mismas variables y funciones, como si fueran uno solo. No hay que cambiar ese orden: `arranque.js` usa funciones de los archivos anteriores.
+Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y comparten las mismas variables y funciones, como si fueran uno solo. No hay que cambiar ese orden: `arranque.js` usa funciones de los archivos anteriores y `multiprecio.js` usa las de `portal.js`.
 
 ---
 
@@ -119,6 +121,7 @@ El menú lateral de `docs/index.html` agrupa las herramientas así. Las marcadas
 | :--- | :--- |
 | Precio de Bolsa (AUTO) | En preparación. Mostrará el resultado del flujo automático diario. |
 | Multidespacho | Consolida en un solo paso un ZIP con varios archivos Nal_Ties y NAL de un año, con la misma lógica del Despacho manual. |
+| Multiprecio | Recibe un ZIP con varios TXT del precio de bolsa y muestra el mínimo, el promedio y el máximo de cada uno, leídos igual que en Precio de Bolsa (MANUAL). La fecha sale del nombre del archivo (`iMAR1130.txt` con el año elegido, `20261130`, `2026-11-30` o `30-11-2026`). Los TXT que no tengan 24 valores se listan aparte con el motivo. Exporta a Excel o copia la tabla para pegarla. |
 | Correo cuenta de balance | Lee el reporte de compresión/balance de Arrecife, extrae HOCOL y ETC (×1.000) y redacta el correo para Hocol. |
 | Otros reportes | *Externa.* Reportes adicionales. |
 
