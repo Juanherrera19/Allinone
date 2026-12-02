@@ -85,7 +85,7 @@ El menú lateral de `docs/index.html` agrupa las herramientas así. Las marcadas
 
 | Herramienta | Qué hace |
 | :--- | :--- |
-| Registro operativo | Lee el Excel del día y genera el archivo plano CSV del registro operativo. Si el Excel trae varias hojas con las columnas del plano, se elige una en "Hoja del Excel" (por defecto, la que tiene la fecha del reporte; si hay varias, la que esté más a la derecha; al cambiar la fecha, si la hoja elegida no tiene ese día, pasa sola a la que lo tenga). Si hay filas repetidas, avisa y no deja descargar, porque la plataforma las rechaza por duplicadas. |
+| Registro operativo | Lee el Excel del día y genera el archivo plano CSV del registro operativo. Si el Excel trae varias hojas con las columnas del plano, se elige una en "Hoja del Excel" (por defecto, la que tiene la fecha del reporte; si hay varias, la que esté más a la derecha; al cambiar la fecha, si la hoja elegida no tiene ese día, pasa sola a la que lo tenga). Si hay filas repetidas, avisa y no deja descargar, porque la plataforma las rechaza por duplicadas. Los cambios frente al día anterior (contratos nuevos, cambios de punto, los que ya no vienen) se comparan solo dentro de la hoja elegida, salen plegados y se quitan al cambiar de hoja. |
 | Nominación | Se digitan las cantidades (día de gas, asignado por CNE, tabla pegada del correo de GC) y arma el correo de respuesta listo para copiar. |
 
 **GEAM**

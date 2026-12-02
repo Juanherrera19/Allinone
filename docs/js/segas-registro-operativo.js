@@ -174,7 +174,7 @@
         const vacias = filas.filter(fila=>fila.mbtu === null || fila.mbtu === undefined).length;
         if(vacias) avisos.push(registroAviso('info', vacias + (vacias === 1 ? ' fila no tiene' : ' filas no tienen') + ' cantidad: van con 0.'));
         if(resultado && resultado.puntosSnt.length) avisos.push(registroAviso('info', 'Puntos nuevos resueltos con el catálogo SNT, revísalos:', resultado.puntosSnt));
-        if(estado.avisos && estado.avisos.length) avisos.push(registroAvisoCambios(estado));
+        if(estado.avisos && estado.avisos.length) avisos.push(registroAvisoCambios(estado, registroCambiosAbierto('segas-reg-avisos')));
 
         const avisosEl = document.getElementById('segas-reg-avisos');
         if(avisosEl) avisosEl.innerHTML = avisos.join('');
@@ -263,6 +263,8 @@
             registroUsarHoja(fuente, event.target.value);
             const status = document.getElementById('segas-reg-fuente-estado');
             if(status) status.textContent = fuente.resumen;
+            registroLimpiarCambios(segasRegEstado(segasRegEmpresa));
+            segasRegGuardar(segasRegEmpresa);
             segasRegCargarFecha();
             segasRegActualizar();
           });

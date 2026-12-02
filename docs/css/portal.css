@@ -1245,6 +1245,16 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
 
       .registro-aviso.info{border:1px solid #f0c36d;background:#fff8e6;color:#6b4e00}
 
+      .registro-cambios summary{cursor:pointer;font-weight:600;list-style:none;display:flex;align-items:center;gap:8px}
+
+      .registro-cambios summary::-webkit-details-marker{display:none}
+
+      .registro-cambios summary::before{content:'▸';display:inline-block;transition:transform .15s}
+
+      .registro-cambios[open] summary::before{transform:rotate(90deg)}
+
+      .registro-cambios-nota{margin-top:6px;font-size:13px}
+
       @media (max-width:480px){
 
         .registro-grid{grid-template-columns:1fr}

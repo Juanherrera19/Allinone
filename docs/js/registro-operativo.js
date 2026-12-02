@@ -415,23 +415,23 @@
 
 
 
-      // Base de "Cambios frente al dia anterior": el dia anterior mas cercano del Excel (primero en la
+      // Base de "Cambios frente al dia anterior": el dia anterior mas cercano de la hoja elegida, y solo de
 
-      // hoja elegida, luego en las demas). Asi no compara contra lo que se cargo antes de la misma fecha.
+      // ella (si la hoja no tiene un dia anterior, no hay cambios que mostrar; no se mezclan hojas).
 
       function registroDiaAnterior(fuente, fecha){
 
-        const buscar = hojas=>{
+        const hoja = fuente.hojas.find(h=>h.nombre === fuente.hoja);
 
-          let mejor = null;
+        if(!hoja || !hoja.porFecha) return null;
 
-          hojas.forEach(hoja=>hoja.fechas.forEach(f=>{ if(f < fecha && (!mejor || f > mejor.fecha)) mejor = {fecha:f, filas:hoja.porFecha[f]}; }));
+        const previas = hoja.fechas.filter(f=>f < fecha);
 
-          return mejor;
+        if(!previas.length) return null;
 
-        };
+        const dia = previas[previas.length - 1];
 
-        return buscar(fuente.hojas.filter(hoja=>hoja.nombre === fuente.hoja)) || buscar(fuente.hojas.filter(hoja=>hoja.porFecha));
+        return {fecha:dia, filas:hoja.porFecha[dia]};
 
       }
 
@@ -675,9 +675,39 @@
 
 
 
-      function registroAvisoCambios(estado){
+      // Plegable (cerrado por defecto): la lista puede ser larga. "abierto" conserva como lo dejo el usuario.
 
-        return registroAviso('info', `Cambios frente al ${estado.avisosBase ? registroFechaCorta(estado.avisosBase) : 'día anterior'} (los códigos ya quedaron resueltos):`, estado.avisos);
+      function registroAvisoCambios(estado, abierto){
+
+        const titulo = `Cambios frente al ${estado.avisosBase ? registroFechaCorta(estado.avisosBase) : 'día anterior'}` + (estado.avisosHoja ? ` en la hoja «${estado.avisosHoja.trim()}»` : '') + ` (${estado.avisos.length})`;
+
+        return `<details class="registro-aviso info registro-cambios"${abierto ? ' open' : ''}><summary>${htmlEscape(titulo)}</summary><div class="registro-cambios-nota">Los códigos ya quedaron resueltos.</div><ul>${estado.avisos.map(item=>`<li>${htmlEscape(item)}</li>`).join('')}</ul></details>`;
+
+      }
+
+
+
+      // Si el aviso de cambios esta desplegado, al repintar los avisos sigue desplegado.
+
+      function registroCambiosAbierto(contenedorId){
+
+        const contenedor = document.getElementById(contenedorId);
+
+        return !!(contenedor && contenedor.querySelector('details.registro-cambios[open]'));
+
+      }
+
+
+
+      // Al elegir otra hoja se quitan los cambios de la hoja anterior; si la nueva tiene la fecha, se recalculan con ella.
+
+      function registroLimpiarCambios(estado){
+
+        estado.avisos = [];
+
+        estado.avisosBase = null;
+
+        estado.avisosHoja = null;
 
       }
 
@@ -727,9 +757,7 @@
 
       // Pasa a la tabla las filas de la fecha elegida en la hoja elegida. Devuelve false si la hoja no tiene
 
-      // esa fecha (la tabla sigue como estaba). Los cambios se comparan con el dia anterior del Excel; lo
-
-      // guardado solo sirve de base si es de un dia anterior (si es del mismo dia, por ejemplo de otra hoja, no).
+      // esa fecha (la tabla sigue como estaba). Los cambios se comparan con el dia anterior de la misma hoja.
 
       function registroTomarFecha(fuente, fecha, estado){
 
@@ -739,13 +767,13 @@
 
         fuente.sinFecha = null;
 
-        const anterior = registroDiaAnterior(fuente, fecha)
-
-          || (estado.filas && estado.fechaDatos && estado.fechaDatos < fecha ? {fecha:estado.fechaDatos, filas:estado.filas} : null);
+        const anterior = registroDiaAnterior(fuente, fecha);
 
         estado.avisos = anterior ? registroCambios(anterior.filas, filas) : [];
 
         estado.avisosBase = anterior ? anterior.fecha : null;
+
+        estado.avisosHoja = anterior ? fuente.hoja : null;
 
         estado.filas = filas.map(fila=>({...fila}));
 
@@ -835,7 +863,7 @@
 
         if(resultado && resultado.puntosSnt.length) avisos.push(registroAviso('info', 'Puntos nuevos resueltos con el catálogo SNT, revísalos:', resultado.puntosSnt));
 
-        if(estado.avisos && estado.avisos.length) avisos.push(registroAvisoCambios(estado));
+        if(estado.avisos && estado.avisos.length) avisos.push(registroAvisoCambios(estado, registroCambiosAbierto('registro-avisos')));
 
         document.getElementById('registro-avisos').innerHTML = avisos.join('');
 
@@ -997,6 +1025,10 @@
           registroUsarHoja(fuente, event.target.value);
 
           document.getElementById('registro-fuente-estado').textContent = fuente.resumen;
+
+          registroLimpiarCambios(registroEstado(registroEmpresa));
+
+          registroGuardar(registroEmpresa);
 
           registroCargarFecha();
 
