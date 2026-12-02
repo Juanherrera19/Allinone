@@ -85,7 +85,7 @@ El menú lateral de `docs/index.html` agrupa las herramientas así. Las marcadas
 
 | Herramienta | Qué hace |
 | :--- | :--- |
-| Registro operativo | Lee el Excel del día y genera el archivo plano CSV del registro operativo. |
+| Registro operativo | Lee el Excel del día y genera el archivo plano CSV del registro operativo. Si el Excel trae varias hojas con las columnas del plano, se elige una en "Hoja del Excel" (por defecto, la que tiene la fecha del reporte; si hay varias, la que esté más a la derecha; al cambiar la fecha, si la hoja elegida no tiene ese día, pasa sola a la que lo tenga). Si hay filas repetidas, avisa y no deja descargar, porque la plataforma las rechaza por duplicadas. |
 | Nominación | Se digitan las cantidades (día de gas, asignado por CNE, tabla pegada del correo de GC) y arma el correo de respuesta listo para copiar. |
 
 **GEAM**
@@ -112,7 +112,7 @@ El menú lateral de `docs/index.html` agrupa las herramientas así. Las marcadas
 | :--- | :--- |
 | Planos Promigas | Solicitud de capacidad de transporte (`plantilla capacity request.csv`), con división automática por mes, catálogo de tramos, puntos y agentes, y exportación en UTF-16 LE con BOM, idéntica a la que pide la plataforma. Ver [docs/planos-promigas/README.md](docs/planos-promigas/README.md). |
 | Planos TGI | Configuración mensual de compra y venta de gas y generación del plano oficial de nominación de TGI. |
-| Planos SEGAS | Tres pestañas: ejecución de contratos (venta y compra), cantidades a adquirir por compradores y registro operativo. |
+| Planos SEGAS | Tres pestañas: ejecución de contratos (venta y compra), cantidades a adquirir por compradores y registro operativo. La ejecución de contratos usa la misma configuración que la de Diario (los mismos Id Registro). El registro operativo funciona igual que el de Diario (hoja del Excel y control de filas repetidas); si el Excel ya se adjuntó en Diario, lo reutiliza. |
 | Planos SUI | Formato GCR2 de información comercial: lectura del Excel de ventas, aplicación y auditoría de notas crédito, filtros, tablero y exportación de la tabla procesada. Ver [docs/planos-sui/README.md](docs/planos-sui/README.md). |
 
 ### Otros

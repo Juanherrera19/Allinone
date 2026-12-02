@@ -201,21 +201,23 @@
 
 
 
-      // Excel que les envian: en todas las hojas busca la fila de encabezados con FECHA, CONTRATO,
+      // Excel que les envian: en cada hoja busca la fila de encabezados con FECHA, CONTRATO,
 
       // COMPRADOR, MBTU, PUNTO, MERCADO y SECTOR, sin depender del nombre de la hoja ni del orden.
 
-      function registroLeerFuente(wb){
+      // Cada hoja se lee por aparte: el plano sale de UNA sola hoja (la que se elija), porque el
+
+      // Excel puede traer el mismo dia en dos hojas (p. ej. "JUNIO 2025" y "DIC 2026 - 2027") y
+
+      // juntarlas duplicaba las filas y las cantidades.
+
+      function registroLeerHoja(hoja){
 
         const porFecha = {};
 
-        let hojas = 0;
+        let columnas = null;
 
-        wb.SheetNames.forEach(nombre=>{
-
-          let columnas = null;
-
-          XLSX.utils.sheet_to_json(wb.Sheets[nombre], {header:1, raw:true, defval:null}).forEach(fila=>{
+        XLSX.utils.sheet_to_json(hoja, {header:1, raw:true, defval:null}).forEach(fila=>{
 
             if(!fila) return;
 
@@ -241,7 +243,7 @@
 
               };
 
-              if(Object.values(c).every(i=>i >= 0)){ columnas = c; hojas++; }
+              if(Object.values(c).every(i=>i >= 0)) columnas = c;
 
               return;
 
@@ -261,11 +263,175 @@
 
           });
 
+        return columnas ? porFecha : null;
+
+      }
+
+
+
+      // Todas las hojas del libro, en su orden: las que no tienen las columnas quedan con porFecha null.
+
+      function registroLeerFuente(wb){
+
+        const hojas = wb.SheetNames.map(nombre=>{
+
+          const porFecha = registroLeerHoja(wb.Sheets[nombre]);
+
+          return {nombre, porFecha, fechas: porFecha ? Object.keys(porFecha).sort() : []};
+
         });
 
-        if(!hojas) throw new Error('no encontré una hoja con las columnas FECHA, CONTRATO, COMPRADOR, MBTU, PUNTO, MERCADO y SECTOR.');
+        if(!hojas.some(hoja=>hoja.porFecha)) throw new Error('no encontré una hoja con las columnas FECHA, CONTRATO, COMPRADOR, MBTU, PUNTO, MERCADO y SECTOR.');
 
-        return porFecha;
+        return hojas;
+
+      }
+
+
+
+      // Hoja por defecto: la que tenga la fecha del reporte; si no, la de la fecha mas reciente.
+
+      // Si hay empate, la que este mas a la derecha en el libro (la hoja nueva suele ir al final).
+
+      function registroHojaPorDefecto(hojas, fecha){
+
+        const conDatos = hojas.filter(hoja=>hoja.porFecha && hoja.fechas.length);
+
+        if(!conDatos.length) return hojas.find(hoja=>hoja.porFecha).nombre;
+
+        const conFecha = conDatos.filter(hoja=>hoja.porFecha[fecha]);
+
+        if(conFecha.length) return conFecha[conFecha.length - 1].nombre;
+
+        const ultima = hoja=>hoja.fechas[hoja.fechas.length - 1];
+
+        return conDatos.reduce((mejor, hoja)=>ultima(hoja) >= ultima(mejor) ? hoja : mejor).nombre;
+
+      }
+
+
+
+      function registroUsarHoja(fuente, nombre){
+
+        const hoja = fuente.hojas.find(h=>h.nombre === nombre && h.porFecha);
+
+        if(!hoja) return;
+
+        fuente.hoja = hoja.nombre;
+
+        fuente.porFecha = hoja.porFecha;
+
+        fuente.sinFecha = null;
+
+        fuente.resumen = hoja.fechas.length
+
+          ? `Hoja «${hoja.nombre}»: ${hoja.fechas.length} ${hoja.fechas.length === 1 ? 'día' : 'días'}, del ${registroFechaCorta(hoja.fechas[0])} al ${registroFechaCorta(hoja.fechas[hoja.fechas.length - 1])}. Cambia la fecha del reporte para tomar otro día.`
+
+          : `Hoja «${hoja.nombre}»: tiene las columnas pero ninguna fila con fecha.`;
+
+      }
+
+
+
+      // Al cambiar la fecha del reporte: si la hoja elegida no tiene ese dia y otra si, se pasa a esa
+
+      // (el Excel de ATK trae una hoja por año). Devuelve true si cambio de hoja.
+
+      function registroHojaParaFecha(fuente, fecha){
+
+        if(!fuente || !fecha || fuente.porFecha[fecha]) return false;
+
+        const nombre = registroHojaPorDefecto(fuente.hojas, fecha);
+
+        const hoja = fuente.hojas.find(h=>h.nombre === nombre);
+
+        if(!hoja || !hoja.porFecha || !hoja.porFecha[fecha]) return false;
+
+        registroUsarHoja(fuente, nombre);
+
+        return true;
+
+      }
+
+
+
+      // Fuente nueva a partir del libro, con la hoja por defecto ya elegida (Diario y Planos SEGAS).
+
+      function registroNuevaFuente(nombre, wb, fecha){
+
+        const fuente = {nombre, hojas:registroLeerFuente(wb)};
+
+        registroUsarHoja(fuente, registroHojaPorDefecto(fuente.hojas, fecha));
+
+        return fuente;
+
+      }
+
+
+
+      function registroPintarHojas(){
+
+        registroPintarSelectorHojas(registroFuentes[registroEmpresa], 'registro-hoja-campo', 'registro-hoja');
+
+      }
+
+
+
+      // Selector "Hoja del Excel" (Diario y Planos SEGAS): todas las hojas; las que no sirven, deshabilitadas.
+
+      function registroPintarSelectorHojas(fuente, campoId, selectId){
+
+        const campo = document.getElementById(campoId);
+
+        const select = document.getElementById(selectId);
+
+        if(!campo || !select) return;
+
+        campo.hidden = !fuente;
+
+        if(!fuente){ select.innerHTML = ''; return; }
+
+        select.innerHTML = fuente.hojas.map(hoja=>{
+
+          const detalle = !hoja.porFecha ? 'sin las columnas del plano'
+
+            : hoja.fechas.length ? `${registroFechaCorta(hoja.fechas[0])} a ${registroFechaCorta(hoja.fechas[hoja.fechas.length - 1])}` : 'sin filas con fecha';
+
+          return `<option value="${htmlEscape(hoja.nombre)}"${hoja.porFecha ? '' : ' disabled'}${hoja.nombre === fuente.hoja ? ' selected' : ''}>${htmlEscape(hoja.nombre.trim())} · ${detalle}</option>`;
+
+        }).join('');
+
+      }
+
+
+
+      // Firma de las filas de un dia, para saber si dos hojas traen lo mismo.
+
+      function registroFirma(filas){
+
+        return (filas || []).map(fila=>[registroContrato(fila.contrato), registroNorm(fila.comprador), registroNorm(fila.punto), registroNorm(fila.mercado), registroNorm(fila.sector), fila.mbtu].join('|')).sort().join('\n');
+
+      }
+
+
+
+      // Base de "Cambios frente al dia anterior": el dia anterior mas cercano del Excel (primero en la
+
+      // hoja elegida, luego en las demas). Asi no compara contra lo que se cargo antes de la misma fecha.
+
+      function registroDiaAnterior(fuente, fecha){
+
+        const buscar = hojas=>{
+
+          let mejor = null;
+
+          hojas.forEach(hoja=>hoja.fechas.forEach(f=>{ if(f < fecha && (!mejor || f > mejor.fecha)) mejor = {fecha:f, filas:hoja.porFecha[f]}; }));
+
+          return mejor;
+
+        };
+
+        return buscar(fuente.hojas.filter(hoja=>hoja.nombre === fuente.hoja)) || buscar(fuente.hojas.filter(hoja=>hoja.porFecha));
 
       }
 
@@ -361,7 +527,31 @@
 
         lineas.forEach(linea=>{ if(linea){ linea.entregada = totales.get(linea.registro); linea.csv = [...linea.campos, linea.entregada, linea.registro]; } });
 
-        return {lineas, errores, registros:registros.size, puntosSnt:[...nuevos.values()]};
+        // Dos filas con el mismo contrato, comprador y codigos salen iguales en el CSV (la cantidad de cada
+
+        // fila no va, solo la suma del registro) y la plataforma las rechaza por duplicadas. En el Excel solo
+
+        // pasa cuando el dia quedo pegado dos veces, asi que no se deja descargar hasta corregirlo.
+
+        const vistas = new Map();
+
+        const repetidas = [];
+
+        lineas.forEach((linea, index)=>{
+
+          if(!linea) return;
+
+          const clave = linea.csv.join(',');
+
+          if(!vistas.has(clave)){ vistas.set(clave, index); return; }
+
+          linea.repetida = true;
+
+          repetidas.push(`Fila ${index + 1} repite la fila ${vistas.get(clave) + 1} · ${registroContrato(filas[index].contrato) || 'sin contrato'} · ${filas[index].punto}.`);
+
+        });
+
+        return {lineas, errores, repetidas, registros:registros.size, puntosSnt:[...nuevos.values()]};
 
       }
 
@@ -437,31 +627,7 @@
 
         if(!fuente) return;
 
-        const fecha = document.getElementById('registro-fecha').value;
-
-        const filas = fuente.porFecha[fecha];
-
-        if(!filas || !filas.length){
-
-          fuente.sinFecha = fecha;
-
-          return;
-
-        }
-
-        fuente.sinFecha = null;
-
-        const estado = registroEstado(emp);
-
-        estado.avisos = registroCambios(estado.filas, filas);
-
-        estado.filas = filas.map(fila=>({...fila}));
-
-        estado.origen = `${fuente.nombre} · ${registroFechaCorta(fecha)}`;
-
-        estado.fechaDatos = fecha;
-
-        estado.editado = false;
+        if(!registroTomarFecha(fuente, document.getElementById('registro-fecha').value, registroEstado(emp))) return;
 
         registroGuardar(emp);
 
@@ -494,6 +660,102 @@
       function registroAviso(tipo, titulo, lista){
 
         return `<div class="registro-aviso ${tipo}">${htmlEscape(titulo)}${lista && lista.length ? '<ul>' + lista.map(item=>`<li>${htmlEscape(item)}</li>`).join('') + '</ul>' : ''}</div>`;
+
+      }
+
+
+
+      // Avisos compartidos por Diario y Planos SEGAS.
+
+      function registroAvisoRepetidas(resultado){
+
+        return registroAviso('error', 'Hay filas repetidas: en el CSV saldrían iguales y la plataforma las rechaza por duplicadas. Adjunta de nuevo el Excel y elige la hoja correcta, o quita la fila repetida del Excel:', resultado.repetidas);
+
+      }
+
+
+
+      function registroAvisoCambios(estado){
+
+        return registroAviso('info', `Cambios frente al ${estado.avisosBase ? registroFechaCorta(estado.avisosBase) : 'día anterior'} (los códigos ya quedaron resueltos):`, estado.avisos);
+
+      }
+
+
+
+      // Hoja sin la fecha del reporte, el mismo dia en otra hoja con datos distintos, o tabla de otra fecha.
+
+      function registroAvisosFuente(fuente, fecha, estado, filas){
+
+        const avisos = [];
+
+        if(fuente && fuente.sinFecha){
+
+          const fechas = Object.keys(fuente.porFecha).sort();
+
+          const otras = fuente.hojas.filter(hoja=>hoja.nombre !== fuente.hoja && hoja.porFecha && hoja.porFecha[fuente.sinFecha]).map(hoja=>`«${hoja.nombre.trim()}»`);
+
+          avisos.push(registroAviso('info', `La hoja «${fuente.hoja.trim()}» no tiene filas del ${registroFechaCorta(fuente.sinFecha)}` + (fechas.length ? ` (la última es del ${registroFechaCorta(fechas[fechas.length - 1])})` : '') + `. La tabla sigue con los datos de ${estado.origen || 'antes'}.` + (otras.length ? ` Ese día sí está en la hoja ${otras.join(', ')}: elígela arriba.` : '')));
+
+          return avisos;
+
+        }
+
+        if(fuente && fecha && fuente.porFecha[fecha]){
+
+          // El mismo dia en otra hoja con datos distintos: se usa solo la elegida, pero hay que saberlo.
+
+          const firma = registroFirma(fuente.porFecha[fecha]);
+
+          const distintas = fuente.hojas.filter(hoja=>hoja.nombre !== fuente.hoja && hoja.porFecha && hoja.porFecha[fecha] && registroFirma(hoja.porFecha[fecha]) !== firma).map(hoja=>`«${hoja.nombre.trim()}» (${hoja.porFecha[fecha].length} filas)`);
+
+          if(distintas.length) avisos.push(registroAviso('info', `Ojo: el ${registroFechaCorta(fecha)} también está en la hoja ${distintas.join(', ')} con datos distintos. Se usa solo la hoja «${fuente.hoja.trim()}»; cámbiala arriba si no es la correcta.`));
+
+        }
+
+        if(filas.length && fecha && estado.fechaDatos && estado.fechaDatos !== fecha){
+
+          avisos.push(registroAviso('info', `Ojo: las cantidades de la tabla son del ${registroFechaCorta(estado.fechaDatos)} y el reporte es del ${registroFechaCorta(fecha)}. Adjunta el Excel del día o digita las cantidades.`));
+
+        }
+
+        return avisos;
+
+      }
+
+
+
+      // Pasa a la tabla las filas de la fecha elegida en la hoja elegida. Devuelve false si la hoja no tiene
+
+      // esa fecha (la tabla sigue como estaba). Los cambios se comparan con el dia anterior del Excel; lo
+
+      // guardado solo sirve de base si es de un dia anterior (si es del mismo dia, por ejemplo de otra hoja, no).
+
+      function registroTomarFecha(fuente, fecha, estado){
+
+        const filas = fuente.porFecha[fecha];
+
+        if(!filas || !filas.length){ fuente.sinFecha = fecha; return false; }
+
+        fuente.sinFecha = null;
+
+        const anterior = registroDiaAnterior(fuente, fecha)
+
+          || (estado.filas && estado.fechaDatos && estado.fechaDatos < fecha ? {fecha:estado.fechaDatos, filas:estado.filas} : null);
+
+        estado.avisos = anterior ? registroCambios(anterior.filas, filas) : [];
+
+        estado.avisosBase = anterior ? anterior.fecha : null;
+
+        estado.filas = filas.map(fila=>({...fila}));
+
+        estado.origen = `${fuente.nombre} · hoja «${fuente.hoja.trim()}» · ${registroFechaCorta(fecha)}`;
+
+        estado.fechaDatos = fecha;
+
+        estado.editado = false;
+
+        return true;
 
       }
 
@@ -533,7 +795,7 @@
 
           const tr = document.getElementById(`registro-fila-${i}`);
 
-          if(tr) tr.classList.toggle('con-error', !!resultado && !linea);
+          if(tr) tr.classList.toggle('con-error', !!resultado && (!linea || !!linea.repetida));
 
         });
 
@@ -559,21 +821,13 @@
 
         if(resultado && resultado.errores.length) avisos.push(registroAviso('error', 'Estas filas no se pueden armar. Avísanos para agregar el código que falta:', resultado.errores));
 
+        if(resultado && resultado.repetidas.length) avisos.push(registroAvisoRepetidas(resultado));
+
         if(!fecha) avisos.push(registroAviso('error', 'Falta la fecha del reporte.'));
 
         if(ext && (!extCodigo || !extOperador)) avisos.push(registroAviso('error', 'Para el extemporáneo faltan el código de registro EXT o el código operador SEGAS.'));
 
-        if(fuente && fuente.sinFecha){
-
-          const fechas = Object.keys(fuente.porFecha).sort();
-
-          avisos.push(registroAviso('info', `${fuente.nombre} no tiene filas del ${registroFechaCorta(fuente.sinFecha)} (la última es del ${registroFechaCorta(fechas[fechas.length - 1])}). La tabla sigue con los datos de ${estado.origen || 'antes'}.`));
-
-        }else if(filas.length && fecha && estado.fechaDatos && estado.fechaDatos !== fecha){
-
-          avisos.push(registroAviso('info', `Ojo: las cantidades de la tabla son del ${registroFechaCorta(estado.fechaDatos)} y el reporte es del ${registroFechaCorta(fecha)}. Adjunta el Excel del día o digita las cantidades.`));
-
-        }
+        avisos.push(...registroAvisosFuente(fuente, fecha, estado, filas));
 
         const vacias = filas.filter(fila=>fila.mbtu === null || fila.mbtu === undefined).length;
 
@@ -581,13 +835,13 @@
 
         if(resultado && resultado.puntosSnt.length) avisos.push(registroAviso('info', 'Puntos nuevos resueltos con el catálogo SNT, revísalos:', resultado.puntosSnt));
 
-        if(estado.avisos && estado.avisos.length) avisos.push(registroAviso('info', 'Cambios frente al día anterior (los códigos ya quedaron resueltos):', estado.avisos));
+        if(estado.avisos && estado.avisos.length) avisos.push(registroAvisoCambios(estado));
 
         document.getElementById('registro-avisos').innerHTML = avisos.join('');
 
 
 
-        const listo = !!resultado && !resultado.errores.length && ajenos.length < filas.length && !!fecha && (!ext || (extCodigo && extOperador));
+        const listo = !!resultado && !resultado.errores.length && !resultado.repetidas.length && ajenos.length < filas.length && !!fecha && (!ext || (extCodigo && extOperador));
 
         const hoy = registroFechaLocal(new Date()).replace(/-/g, '');
 
@@ -624,6 +878,8 @@
 
         document.getElementById('registro-fuente-file').value = '';
 
+        registroPintarHojas();
+
         const ext = estado.ext || {};
 
         // Antes ATK traia por defecto el codigo de GEAM: si quedo guardado ese, se cambia por el de ATK.
@@ -656,19 +912,17 @@
 
           if(typeof XLSX === 'undefined') throw new Error('no se pudo cargar el lector de Excel.');
 
-          const porFecha = registroLeerFuente(XLSX.read(await file.arrayBuffer(), {type:'array'}));
+          const fuente = registroNuevaFuente(file.name, XLSX.read(await file.arrayBuffer(), {type:'array'}), document.getElementById('registro-fecha').value);
 
-          const fechas = Object.keys(porFecha).sort();
-
-          registroFuentes[emp] = {nombre:file.name, porFecha, sinFecha:null,
-
-            resumen:`Leído: ${fechas.length} días, del ${registroFechaCorta(fechas[0])} al ${registroFechaCorta(fechas[fechas.length - 1])}. Cambia la fecha del reporte para tomar otro día.`};
+          registroFuentes[emp] = fuente;
 
           if(registroEmpresa !== emp) return;
 
           document.getElementById('registro-fuente-nombre').textContent = file.name;
 
-          status.textContent = registroFuentes[emp].resumen;
+          status.textContent = fuente.resumen;
+
+          registroPintarHojas();
 
           registroCargarFecha();
 
@@ -716,7 +970,39 @@
 
         });
 
-        document.getElementById('registro-fecha').addEventListener('change', ()=>{ registroCargarFecha(); registroActualizar(); });
+        document.getElementById('registro-fecha').addEventListener('change', ()=>{
+
+          const fuente = registroFuentes[registroEmpresa];
+
+          if(registroHojaParaFecha(fuente, document.getElementById('registro-fecha').value)){
+
+            registroPintarHojas();
+
+            document.getElementById('registro-fuente-estado').textContent = fuente.resumen;
+
+          }
+
+          registroCargarFecha();
+
+          registroActualizar();
+
+        });
+
+        document.getElementById('registro-hoja').addEventListener('change', event=>{
+
+          const fuente = registroFuentes[registroEmpresa];
+
+          if(!fuente) return;
+
+          registroUsarHoja(fuente, event.target.value);
+
+          document.getElementById('registro-fuente-estado').textContent = fuente.resumen;
+
+          registroCargarFecha();
+
+          registroActualizar();
+
+        });
 
         document.getElementById('registro-tabla').addEventListener('input', event=>{
 

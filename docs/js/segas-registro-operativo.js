@@ -73,10 +73,12 @@
         if(titulo) titulo.textContent = 'Archivo plano · Registro operativo (' + emp + ')';
 
         const estado = segasRegEstado(emp);
-        const fuente = segasRegFuentes[emp] || registroFuentes[emp];
-        if(!segasRegFuentes[emp] && fuente){
-          segasRegFuentes[emp] = fuente;
+        // Si el Excel ya se adjunto en Diario, se reutiliza; la copia deja elegir aqui otra hoja sin cambiar la de Diario.
+        if(!segasRegFuentes[emp] && registroFuentes[emp]){
+          segasRegFuentes[emp] = {...registroFuentes[emp]};
         }
+        const fuente = segasRegFuentes[emp];
+        registroPintarSelectorHojas(fuente, 'segas-reg-hoja-campo', 'segas-reg-hoja');
 
         const fuenteNombre = document.getElementById('segas-reg-fuente-nombre');
         if(fuenteNombre) fuenteNombre.textContent = fuente ? fuente.nombre : ('Adjunta ' + REGISTRO_FUENTE[emp] + ' — también puedes arrastrarlo aquí');
@@ -105,19 +107,7 @@
         if(!fuente) return;
         const fechaInput = document.getElementById('segas-reg-fecha');
         if(!fechaInput) return;
-        const fecha = fechaInput.value;
-        const filas = fuente.porFecha[fecha];
-        if(!filas || !filas.length){
-          fuente.sinFecha = fecha;
-          return;
-        }
-        fuente.sinFecha = null;
-        const estado = segasRegEstado(emp);
-        estado.avisos = registroCambios(estado.filas, filas);
-        estado.filas = filas.map(fila=>({...fila}));
-        estado.origen = fuente.nombre + ' · ' + registroFechaCorta(fecha);
-        estado.fechaDatos = fecha;
-        estado.editado = false;
+        if(!registroTomarFecha(fuente, fechaInput.value, segasRegEstado(emp))) return;
         segasRegGuardar(emp);
         segasRegPintarTabla();
       }
@@ -157,7 +147,7 @@
           if(reg) reg.textContent = linea ? linea.registro : '—';
           if(ent) ent.textContent = linea ? nominacionMiles(linea.entregada) : '—';
           const tr = document.getElementById('segas-reg-fila-' + i);
-          if(tr) tr.classList.toggle('con-error', !!resultado && !linea);
+          if(tr) tr.classList.toggle('con-error', !!resultado && (!linea || !!linea.repetida));
         });
 
         const total = filas.reduce((suma, fila)=>suma + (fila.mbtu || 0), 0);
@@ -175,25 +165,21 @@
         else if(ajenos.length === filas.length) avisos.push(registroAviso('error', 'Este archivo no parece de ' + emp + ': sus contratos empiezan por ' + registroContrato(ajenos[0].contrato).split('-')[0] + '-. Adjunta ' + REGISTRO_FUENTE[emp] + '.'));
 
         if(resultado && resultado.errores.length) avisos.push(registroAviso('error', 'Estas filas no se pueden armar. Avísanos para agregar el código que falta:', resultado.errores));
+        if(resultado && resultado.repetidas.length) avisos.push(registroAvisoRepetidas(resultado));
         if(!fecha) avisos.push(registroAviso('error', 'Falta la fecha del reporte.'));
         if(ext && (!extCodigo || !extOperador)) avisos.push(registroAviso('error', 'Para el extemporáneo faltan el código de registro EXT o el código operador SEGAS.'));
 
-        if(fuente && fuente.sinFecha){
-          const fechas = Object.keys(fuente.porFecha).sort();
-          avisos.push(registroAviso('info', fuente.nombre + ' no tiene filas del ' + registroFechaCorta(fuente.sinFecha) + ' (la última es del ' + registroFechaCorta(fechas[fechas.length - 1]) + '). La tabla sigue con los datos de ' + (estado.origen || 'antes') + '.'));
-        } else if(filas.length && fecha && estado.fechaDatos && estado.fechaDatos !== fecha){
-          avisos.push(registroAviso('info', 'Ojo: las cantidades de la tabla son del ' + registroFechaCorta(estado.fechaDatos) + ' y el reporte es del ' + registroFechaCorta(fecha) + '. Adjunta el Excel del día o digita las cantidades.'));
-        }
+        avisos.push(...registroAvisosFuente(fuente, fecha, estado, filas));
 
         const vacias = filas.filter(fila=>fila.mbtu === null || fila.mbtu === undefined).length;
         if(vacias) avisos.push(registroAviso('info', vacias + (vacias === 1 ? ' fila no tiene' : ' filas no tienen') + ' cantidad: van con 0.'));
         if(resultado && resultado.puntosSnt.length) avisos.push(registroAviso('info', 'Puntos nuevos resueltos con el catálogo SNT, revísalos:', resultado.puntosSnt));
-        if(estado.avisos && estado.avisos.length) avisos.push(registroAviso('info', 'Cambios frente al día anterior (los códigos ya quedaron resueltos):', estado.avisos));
+        if(estado.avisos && estado.avisos.length) avisos.push(registroAvisoCambios(estado));
 
         const avisosEl = document.getElementById('segas-reg-avisos');
         if(avisosEl) avisosEl.innerHTML = avisos.join('');
 
-        const listo = !!resultado && !resultado.errores.length && ajenos.length < filas.length && !!fecha && (!ext || (extCodigo && extOperador));
+        const listo = !!resultado && !resultado.errores.length && !resultado.repetidas.length && ajenos.length < filas.length && !!fecha && (!ext || (extCodigo && extOperador));
         const hoy = registroFechaLocal(new Date()).replace(/-/g, '');
         // Fecha del reporte (D-1) + empresa + REGOP, por ejemplo 20261130_GEAM_REGOP.csv
         const nombre = ext ? ('Exportado_' + hoy + '.csv') : ((fecha || '').replace(/-/g, '') + '_' + emp + '_REGOP.csv');
@@ -219,18 +205,13 @@
         }
         try{
           if(typeof XLSX === 'undefined') throw new Error('no se pudo cargar el lector de Excel.');
-          const porFecha = registroLeerFuente(XLSX.read(await file.arrayBuffer(), {type:'array'}));
-          const fechas = Object.keys(porFecha).sort();
-          segasRegFuentes[emp] = {
-            nombre: file.name,
-            porFecha,
-            sinFecha: null,
-            resumen: 'Leído: ' + fechas.length + ' días, del ' + registroFechaCorta(fechas[0]) + ' al ' + registroFechaCorta(fechas[fechas.length - 1]) + '. Cambia la fecha del reporte para tomar otro día.'
-          };
+          const fechaEl = document.getElementById('segas-reg-fecha');
+          segasRegFuentes[emp] = registroNuevaFuente(file.name, XLSX.read(await file.arrayBuffer(), {type:'array'}), fechaEl ? fechaEl.value : '');
           if(segasRegEmpresa !== emp) return;
           const nameEl = document.getElementById('segas-reg-fuente-nombre');
           if(nameEl) nameEl.textContent = file.name;
           if(status) status.textContent = segasRegFuentes[emp].resumen;
+          registroPintarSelectorHojas(segasRegFuentes[emp], 'segas-reg-hoja-campo', 'segas-reg-hoja');
           segasRegCargarFecha();
           segasRegActualizar();
         }catch(e){
@@ -262,7 +243,29 @@
         }
 
         if(fechaEl){
-          fechaEl.addEventListener('change', ()=>{ segasRegCargarFecha(); segasRegActualizar(); });
+          fechaEl.addEventListener('change', ()=>{
+            const fuente = segasRegEmpresa && segasRegFuentes[segasRegEmpresa];
+            if(registroHojaParaFecha(fuente, fechaEl.value)){
+              registroPintarSelectorHojas(fuente, 'segas-reg-hoja-campo', 'segas-reg-hoja');
+              const status = document.getElementById('segas-reg-fuente-estado');
+              if(status) status.textContent = fuente.resumen;
+            }
+            segasRegCargarFecha();
+            segasRegActualizar();
+          });
+        }
+
+        const hojaEl = document.getElementById('segas-reg-hoja');
+        if(hojaEl){
+          hojaEl.addEventListener('change', event=>{
+            const fuente = segasRegEmpresa && segasRegFuentes[segasRegEmpresa];
+            if(!fuente) return;
+            registroUsarHoja(fuente, event.target.value);
+            const status = document.getElementById('segas-reg-fuente-estado');
+            if(status) status.textContent = fuente.resumen;
+            segasRegCargarFecha();
+            segasRegActualizar();
+          });
         }
 
         const tabla = document.getElementById('segas-reg-tabla');
