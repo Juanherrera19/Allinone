@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "1.2",
   "descripcion": "Configuración de Contratos de Venta y Compra para Reporte de Ejecución (SEGAS / BMC)",
   "reglas": {
     "distribucion_cantidad": {
@@ -39,36 +39,36 @@
   "contratos_venta": [
     {
       "id_interno": "V1",
-      "operacion": 121786,
+      "operacion": 140007,
       "id": 189568,
       "punto_entrega": "JOBO",
       "cod_punto_entrega": 45,
       "cantidad_contrato": 5000,
-      "precio": 11.15,
+      "precio": 12.30,
       "cliente_asociado": "EPM",
       "regla_calculo": "EPM",
       "activo": true
     },
     {
       "id_interno": "V2",
-      "operacion": 124595,
+      "operacion": 140012,
       "id": 189574,
       "punto_entrega": "JOBO",
       "cod_punto_entrega": 45,
       "cantidad_contrato": 4000,
-      "precio": 7.82,
+      "precio": 8.37,
       "cliente_asociado": "GASCARIBE/SURTIGAS",
       "regla_calculo": "GC_SURTI_50",
       "activo": true
     },
     {
       "id_interno": "V3",
-      "operacion": 124596,
+      "operacion": 140015,
       "id": 189577,
       "punto_entrega": "JOBO",
       "cod_punto_entrega": 45,
       "cantidad_contrato": 4000,
-      "precio": 7.82,
+      "precio": 8.37,
       "cliente_asociado": "GASCARIBE/SURTIGAS",
       "regla_calculo": "GC_SURTI_50",
       "activo": true
