@@ -11,6 +11,7 @@
     <title>All-in-One — Monitor Precio de Bolsa</title>
 
     <link rel="stylesheet" href="css/portal.css">
+    <link rel="stylesheet" href="css/segas-cantidades.css">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -1526,15 +1527,105 @@
 
           <!-- Pestaña 2: Cantidades a adquirir por compradores -->
           <div id="pane-segas-cantidades" hidden>
-            <div class="card" style="margin-top:12px;padding:36px 24px;text-align:center">
-              <div style="font-size:36px;margin-bottom:10px">📊</div>
-              <h3 style="margin:0 0 8px 0;color:#0b2340">Cantidades a adquirir por compradores</h3>
-              <p class="muted" style="max-width:560px;margin:0 auto 16px auto;font-size:13.5px">
-                Módulo para el reporte y declaración de cantidades a adquirir de compradores en el mercado diario de gas (Plataforma SEGAS - BMC).
-              </p>
-              <div style="display:inline-flex;align-items:center;gap:8px;padding:6px 16px;border-radius:20px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:12px;font-weight:600">
-                <span>⚡ Módulo preparado para especificaciones y reglas de negocio</span>
+            <!-- Declaración trimestral (reemplaza el Excel "Archivo plano Declaracion Compradores.xlsm"): js/segas-cantidades.js -->
+            <div class="card segcant-barra" style="margin-top:12px">
+              <div class="segcant-titulo">
+                <h3>Cantidades a adquirir por compradores</h3>
+                <button type="button" class="segcant-info" data-info="general" aria-label="Qué es la declaración de cantidades">i</button>
               </div>
+              <div class="muted">Declaración trimestral de las cantidades a adquirir de cada punto de entrega para los 40 trimestres estándar siguientes.</div>
+              <div class="segcant-barra-campos">
+                <div class="segcant-campo">
+                  <div class="segcant-etiqueta">Comprador <button type="button" class="segcant-info" data-info="comprador" aria-label="Código operador comprador">i</button></div>
+                  <div class="segcant-pills">
+                    <button type="button" id="segcant-pill-geam" class="btn-reg-pill active">🏢 GEAM (234262)</button>
+                    <button type="button" id="segcant-pill-atk" class="btn-reg-pill">⚡ ATK (234312)</button>
+                  </div>
+                </div>
+                <div class="segcant-campo">
+                  <div class="segcant-etiqueta"><label for="segcant-trimestre">Trimestre de negociación</label> <button type="button" class="segcant-info" data-info="trimestre" aria-label="Trimestre de negociación">i</button></div>
+                  <select id="segcant-trimestre"></select>
+                </div>
+              </div>
+              <div class="segcant-horizonte" id="segcant-horizonte"></div>
+            </div>
+
+            <!-- Cuadro trimestral (hoja CUADRO TRIM) -->
+            <div class="card" style="margin-top:12px">
+              <div class="segcant-titulo">
+                <h3 id="segcant-cuadro-titulo">Cuadro trimestral</h3>
+                <button type="button" class="segcant-info" data-info="cuadro" aria-label="Cómo se llena el cuadro">i</button>
+              </div>
+              <div class="registro-tabla-wrap">
+                <table class="registro-tabla segcant-tabla" id="segcant-tabla">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Punto de entrega <button type="button" class="segcant-info" data-info="punto" aria-label="Código del punto de entrega">i</button></th>
+                      <th>Código</th>
+                      <th>Tipo de demanda <button type="button" class="segcant-info" data-info="demanda" aria-label="Código del tipo de demanda">i</button></th>
+                      <th>Tipo de demanda esencial <button type="button" class="segcant-info" data-info="esencial" aria-label="Código tipo de demanda esencial">i</button></th>
+                      <th>Categoría esencial <button type="button" class="segcant-info" data-info="categoria" aria-label="Código categoría esencial">i</button></th>
+                      <th class="num">Cantidad (MBTUD) <button type="button" class="segcant-info" data-info="cantidad" aria-label="Cantidad en MBTUD">i</button></th>
+                      <th><span class="sr-only">Quitar</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="segcant-cuerpo"></tbody>
+                  <tfoot>
+                    <tr><th></th><th colspan="5">Total</th><th class="num" id="segcant-total">0</th><th></th></tr>
+                  </tfoot>
+                </table>
+              </div>
+              <datalist id="segcant-puntos-lista"></datalist>
+              <div class="segcant-acciones">
+                <button type="button" class="btn" id="segcant-agregar">+ Agregar línea</button>
+                <label class="btn segcant-boton-archivo">Importar CSV o Excel anterior<input type="file" id="segcant-importar" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden /></label>
+                <button type="button" class="btn segcant-limpiar" id="segcant-limpiar">Limpiar</button>
+              </div>
+              <div class="share-hint" id="segcant-importar-estado"></div>
+              <div id="segcant-avisos"></div>
+            </div>
+
+            <!-- Resumen en tiempo real -->
+            <div class="card" style="margin-top:12px">
+              <div class="segcant-titulo">
+                <h3>Resumen por punto y categoría esencial</h3>
+                <button type="button" class="segcant-info" data-info="resumen" aria-label="Qué muestra el resumen">i</button>
+              </div>
+              <div id="segcant-resumen"></div>
+            </div>
+
+            <!-- Archivo plano (hoja GENERADOR + macro) -->
+            <div class="card" style="margin-top:12px">
+              <div class="segcant-titulo">
+                <h3>Archivo plano para SEGAS</h3>
+                <button type="button" class="segcant-info" data-info="plano" aria-label="Cómo se arma el archivo plano">i</button>
+                <button type="button" class="segcant-info segcant-info-notas" data-info="notas" aria-label="Notas del cargue">!</button>
+              </div>
+              <div class="segcant-columnas" aria-label="Columnas del archivo plano">
+                <span>1. Comprador <button type="button" class="segcant-info" data-info="comprador" aria-label="Código operador comprador">i</button></span>
+                <span>2. Punto de entrega <button type="button" class="segcant-info" data-info="punto" aria-label="Código del punto de entrega">i</button></span>
+                <span>3. Tipo de demanda <button type="button" class="segcant-info" data-info="demanda" aria-label="Código del tipo de demanda">i</button></span>
+                <span>4. Demanda esencial <button type="button" class="segcant-info" data-info="esencial" aria-label="Código tipo de demanda esencial">i</button></span>
+                <span>5. Categoría esencial <button type="button" class="segcant-info" data-info="categoria" aria-label="Código categoría esencial">i</button></span>
+                <span>6. Año de gas <button type="button" class="segcant-info" data-info="anio" aria-label="Año de gas">i</button></span>
+                <span>7. TEE <button type="button" class="segcant-info" data-info="tee" aria-label="Trimestre estándar de ejecución">i</button></span>
+                <span>8. Cantidad (MBTUD) <button type="button" class="segcant-info" data-info="cantidad" aria-label="Cantidad en MBTUD">i</button></span>
+              </div>
+              <div class="registro-totales" id="segcant-totales"></div>
+              <div class="nominacion-acciones">
+                <div class="segcant-ver">
+                  <button type="button" class="nominacion-ver" id="segcant-ver-tee" aria-expanded="false" aria-controls="segcant-tee">Ver los 40 TEE ▾</button>
+                  <button type="button" class="nominacion-ver" id="segcant-ver-csv" aria-expanded="false" aria-controls="segcant-preview">Ver CSV ▾</button>
+                </div>
+                <div class="nominacion-botones">
+                  <button id="segcant-copiar" class="btn nominacion-copiar" aria-label="Copiar CSV" title="Copiar CSV"><svg class="nominacion-icono icono-copiar" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><svg class="nominacion-icono icono-listo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+                  <button id="segcant-descargar" class="btn btn-con-icono registro-descargar" title="Descargar CSV" aria-label="Descargar CSV"><svg class="btn-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span id="segcant-archivo">CSV</span></button>
+                </div>
+              </div>
+              <div class="share-hint" id="segcant-estado"></div>
+              <div class="segcant-tee" id="segcant-tee" hidden></div>
+              <div class="nominacion-preview" id="segcant-preview" hidden><pre id="segcant-preview-texto">—</pre></div>
             </div>
           </div>
 
@@ -2345,6 +2436,7 @@
     <script src="js/arranque.js"></script>
     <script src="js/correo-cuenta-balance.js"></script>
     <script src="js/multiprecio.js"></script>
+    <script src="js/segas-cantidades.js"></script>
 
   </body>
 

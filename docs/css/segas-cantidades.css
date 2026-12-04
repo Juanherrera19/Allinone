@@ -1,0 +1,71 @@
+/* Archivos planos · Planos SEGAS · Cantidades a adquirir por compradores (js/segas-cantidades.js) */
+
+/* Cabecera: título, comprador y trimestre de negociación */
+.segcant-titulo{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.segcant-titulo h3{margin:0;color:var(--accent)}
+.segcant-barra-campos{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;margin-top:14px}
+.segcant-campo{display:flex;flex-direction:column;gap:6px}
+.segcant-etiqueta{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.4px}
+.segcant-etiqueta label{cursor:pointer}
+.segcant-pills{display:inline-flex;background:#e2e8f0;border-radius:8px;padding:3px;gap:4px}
+#segcant-trimestre{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;font-family:inherit;color:var(--text);background:#fff;min-width:300px;max-width:100%}
+.segcant-horizonte{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:12px;padding:10px 12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;font-size:13.5px}
+
+/* Ícono informativo (i) y su ventana flotante */
+.segcant-info{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border-radius:50%;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font:700 11px/1 Georgia,'Times New Roman',serif;font-style:italic;cursor:help;flex-shrink:0;vertical-align:middle;text-transform:none;letter-spacing:0}
+.segcant-info:hover,.segcant-info:focus-visible{background:#1d4ed8;color:#fff;border-color:#1d4ed8;outline:none}
+.segcant-info-notas{border-color:#fcd34d;background:#fffbeb;color:#b45309;font-style:normal;font-family:inherit}
+.segcant-info-notas:hover,.segcant-info-notas:focus-visible{background:#b45309;border-color:#b45309;color:#fff}
+.segcant-pop{position:fixed;z-index:1000;box-sizing:border-box;max-height:70vh;overflow:auto;padding:12px 14px;border-radius:10px;background:#0b2340;color:#e2e8f0;font-size:13px;line-height:1.5;text-align:left;font-weight:400;text-transform:none;letter-spacing:0;white-space:normal;box-shadow:0 12px 32px rgba(11,35,64,.35)}
+.segcant-pop[hidden]{display:none}
+.segcant-pop strong{color:#fff}
+.segcant-pop p{margin:6px 0 0}
+.segcant-pop ul{margin:6px 0 0;padding-left:18px}
+.segcant-pop li{margin:3px 0}
+
+/* Cuadro trimestral (hoja CUADRO TRIM) */
+.segcant-tabla{min-width:860px}
+.segcant-tabla th{vertical-align:middle;white-space:normal;line-height:1.3}
+.segcant-tabla td{padding:5px 6px}
+.segcant-tabla th .segcant-info{margin-left:4px}
+.segcant-tabla td{vertical-align:middle}
+.segcant-tabla input,.segcant-tabla select{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13.5px;font-family:inherit;color:var(--text);background:#fff}
+.segcant-tabla input:focus,.segcant-tabla select:focus{outline:2px solid #93c5fd;outline-offset:0;border-color:#3b82f6}
+.segcant-tabla .segcant-punto{min-width:170px}
+.segcant-tabla select[data-campo="demanda"]{min-width:118px}
+.segcant-tabla select[data-campo="esencial"]{min-width:118px}
+.segcant-tabla select[data-campo="categoria"]{min-width:175px}
+.segcant-tabla .segcant-cantidad{width:100px;text-align:right;font-variant-numeric:tabular-nums}
+.segcant-tabla tfoot th{background:#f3f5f8;font-weight:700}
+#segcant-total{font-variant-numeric:tabular-nums;font-size:14px}
+.segcant-n{color:var(--muted);text-align:right;width:28px}
+.segcant-cod{color:#475569;font-variant-numeric:tabular-nums;text-align:center;width:52px}
+.segcant-cod-mini{display:inline-block;margin-left:4px;padding:0 6px;border-radius:10px;background:#e2e8f0;color:#475569;font-size:11.5px;font-weight:600}
+.segcant-quitar{width:28px;height:28px;border-radius:6px;border:1px solid #e2e8f0;background:#fff;color:#94a3b8;cursor:pointer;font-size:13px}
+.segcant-quitar:hover{border-color:var(--highlight);color:var(--highlight);background:#fdecea}
+.segcant-acciones{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.segcant-boton-archivo{cursor:pointer}
+.segcant-limpiar{background:#fff;color:var(--highlight);border:1px solid #f3b1aa;box-shadow:none}
+.segcant-limpiar:hover:not(:disabled){background:#fdecea;filter:none}
+
+/* Resumen */
+.segcant-resumen{min-width:0}
+.segcant-resumen tfoot th{background:#f3f5f8}
+.segcant-por-tipo{margin-top:4px}
+.segcant-por-tipo span{padding:3px 10px;border-radius:14px;background:#f1f5f9;border:1px solid #e2e8f0;font-size:13px}
+.segcant-nota{margin-top:8px;font-size:12.5px}
+
+/* Archivo plano */
+.segcant-columnas{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.segcant-columnas span{display:inline-flex;align-items:center;gap:5px;padding:4px 8px 4px 10px;border-radius:14px;background:#f1f5f9;border:1px solid #e2e8f0;font-size:12.5px;color:#334155;font-weight:600}
+.segcant-ver{display:flex;flex-wrap:wrap;gap:16px}
+.segcant-tee{margin-top:12px}
+.segcant-tee[hidden]{display:none}
+.segcant-tee-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.segcant-tee-item{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;font-size:12.5px}
+.segcant-tee-item strong{color:var(--accent);font-size:13px}
+
+@media (max-width:640px){
+  #segcant-trimestre{min-width:0;width:100%}
+  .segcant-campo{width:100%}
+}

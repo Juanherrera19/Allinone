@@ -22,6 +22,7 @@ ALL IN ONE/
 ├── docs/                             Portal web: es la raíz de GitHub Pages (las URLs públicas salen de aquí)
 │   ├── index.html                    Solo el HTML del portal: menú lateral y pantallas de cada herramienta
 │   ├── css/portal.css                Estilos del portal
+│   ├── css/segas-cantidades.css      Estilos de Planos SEGAS · Cantidades a adquirir por compradores
 │   ├── js/                           Código del portal, un archivo por herramienta (se cargan en este orden)
 │   │   ├── portal.js                     Precio de bolsa, utilidades compartidas, menú, despacho,
 │   │   │                                 multidespacho y ejecución de contratos
@@ -31,7 +32,8 @@ ALL IN ONE/
 │   │   ├── planos-tgi.js                 Planos TGI
 │   │   ├── arranque.js                   Inicia Registro operativo, SEGAS y TGI (debe ir después de ellos)
 │   │   ├── correo-cuenta-balance.js      Correo cuenta de balance
-│   │   └── multiprecio.js                Multiprecio (usa la lectura de TXT de portal.js)
+│   │   ├── multiprecio.js                Multiprecio (usa la lectura de TXT de portal.js)
+│   │   └── segas-cantidades.js           Planos SEGAS · Cantidades a adquirir por compradores
 │   ├── data/                         Datos que lee el portal (precio_actual.json, historico.json, catálogos)
 │   ├── facturacion-venta/            Gestor de facturas y notas crédito   (tiene README propio)
 │   ├── planos-promigas/              Planos de capacidad Promigas          (tiene README propio)
@@ -65,13 +67,14 @@ ALL IN ONE/
 | Nominación ATK | `docs/js/nominacion-atk.js` |
 | Registro operativo (Diario) | `docs/js/registro-operativo.js` |
 | Planos SEGAS · Registro operativo | `docs/js/segas-registro-operativo.js` |
+| Planos SEGAS · Cantidades a adquirir por compradores (listado de puntos, combinaciones válidas, textos de los íconos ⓘ) | `docs/js/segas-cantidades.js` y `docs/css/segas-cantidades.css` |
 | Planos TGI | `docs/js/planos-tgi.js` |
 | Correo cuenta de balance | `docs/js/correo-cuenta-balance.js` |
 | Multiprecio | `docs/js/multiprecio.js` |
 | Precio de bolsa, despacho, multidespacho, ejecución de contratos, menú | `docs/js/portal.js` |
 | Facturación venta, Planos SUI, Planos Promigas | Su carpeta dentro de `docs/` |
 
-Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y comparten las mismas variables y funciones, como si fueran uno solo. No hay que cambiar ese orden: `arranque.js` usa funciones de los archivos anteriores y `multiprecio.js` usa las de `portal.js`.
+Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y comparten las mismas variables y funciones, como si fueran uno solo. No hay que cambiar ese orden: `arranque.js` usa funciones de los archivos anteriores y `multiprecio.js` y `segas-cantidades.js` usan las de `portal.js` y `registro-operativo.js`.
 
 ---
 
@@ -112,7 +115,7 @@ El menú lateral de `docs/index.html` agrupa las herramientas así. Las marcadas
 | :--- | :--- |
 | Planos Promigas | Solicitud de capacidad de transporte (`plantilla capacity request.csv`), con división automática por mes, catálogo de tramos, puntos y agentes, y exportación en UTF-16 LE con BOM, idéntica a la que pide la plataforma. Ver [docs/planos-promigas/README.md](docs/planos-promigas/README.md). |
 | Planos TGI | Configuración mensual de compra y venta de gas y generación del plano oficial de nominación de TGI. |
-| Planos SEGAS | Tres pestañas: ejecución de contratos (venta y compra), cantidades a adquirir por compradores y registro operativo. La ejecución de contratos usa la misma configuración que la de Diario (los mismos Id Registro). El registro operativo funciona igual que el de Diario (hoja del Excel y control de filas repetidas); si el Excel ya se adjuntó en Diario, lo reutiliza. |
+| Planos SEGAS | Tres pestañas: ejecución de contratos (venta y compra), cantidades a adquirir por compradores y registro operativo. La ejecución de contratos usa la misma configuración que la de Diario (los mismos Id Registro). **Cantidades a adquirir** reemplaza el Excel con macros de la declaración trimestral: se elige el comprador (GEAM o ATK) y el trimestre de negociación, se llena un cuadro con una línea por punto de entrega y tipo de demanda (listas que solo dejan combinaciones válidas), se ve un resumen en tiempo real por punto y categoría esencial y se descarga el CSV sin títulos con los 40 TEE (`EMPRESA_MMAAAA_DECLARACIONCANTIDADES.csv`). Se puede partir del CSV o del Excel del trimestre anterior; las líneas se guardan en el navegador de cada equipo. Cada sección y cada campo tienen un ícono ⓘ con la definición de la guía de SEGAS. El registro operativo funciona igual que el de Diario (hoja del Excel y control de filas repetidas); si el Excel ya se adjuntó en Diario, lo reutiliza. |
 | Planos SUI | Formato GCR2 de información comercial: lectura del Excel de ventas, aplicación y auditoría de notas crédito, filtros, tablero y exportación de la tabla procesada. Ver [docs/planos-sui/README.md](docs/planos-sui/README.md). |
 
 ### Otros
