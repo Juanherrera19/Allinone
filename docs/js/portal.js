@@ -2118,7 +2118,7 @@
          ========================================================================== */
 
       const DEFAULT_CONTRATOS_CONFIG = {
-  "version": "1.0",
+  "version": "1.2",
   "descripcion": "Configuración de Contratos de Venta y Compra para Reporte de Ejecución (SEGAS / BMC)",
   "reglas": {
     "distribucion_cantidad": {
@@ -2158,36 +2158,36 @@
   "contratos_venta": [
     {
       "id_interno": "V1",
-      "operacion": 121786,
+      "operacion": 140007,
       "id": 189568,
       "punto_entrega": "JOBO",
       "cod_punto_entrega": 45,
       "cantidad_contrato": 5000,
-      "precio": 11.15,
+      "precio": 12.30,
       "cliente_asociado": "EPM",
       "regla_calculo": "EPM",
       "activo": true
     },
     {
       "id_interno": "V2",
-      "operacion": 124595,
+      "operacion": 140012,
       "id": 189574,
       "punto_entrega": "JOBO",
       "cod_punto_entrega": 45,
       "cantidad_contrato": 4000,
-      "precio": 7.82,
+      "precio": 8.37,
       "cliente_asociado": "GASCARIBE/SURTIGAS",
       "regla_calculo": "GC_SURTI_50",
       "activo": true
     },
     {
       "id_interno": "V3",
-      "operacion": 124596,
+      "operacion": 140015,
       "id": 189577,
       "punto_entrega": "JOBO",
       "cod_punto_entrega": 45,
       "cantidad_contrato": 4000,
-      "precio": 7.82,
+      "precio": 8.37,
       "cliente_asociado": "GASCARIBE/SURTIGAS",
       "regla_calculo": "GC_SURTI_50",
       "activo": true
@@ -2457,22 +2457,27 @@
         fechaFormatoSlash: ''
       };
 
-      // Nuevos Id Registro de los contratos de venta (diciembre 2026): la configuracion guardada en el
-      // navegador solo cambia el Id; lo demas queda como estaba. La "version 1.1" la dejo un cambio que
-      // se revirtio (punto, precios y vigencias nuevas): esa venta vuelve a la de fabrica.
-      const EJEC_IDS_VENTA_NUEVOS = {168440: 189568, 172100: 189574, 172101: 189577};
-      function ejecucionCambiarIdsVenta(config){
-        if(!config || !Array.isArray(config.contratos_venta)) return false;
+      // Contratos de venta de diciembre 2026: nuevo Id Registro, operacion y precio (el punto sigue en
+      // JOBO). Una configuracion guardada en el navegador antes de la version 1.2 se actualiza una sola
+      // vez (por el Id viejo o por el nuevo); lo demas queda como estaba y despues se puede editar.
+      // La "version 1.1" la dejo un cambio que se revirtio (punto SINU-9): esa venta vuelve a la de fabrica.
+      const EJEC_VENTA_2027 = [
+        {ids: [168440, 189568], id: 189568, operacion: 140007, precio: 12.30},
+        {ids: [172100, 189574], id: 189574, operacion: 140012, precio: 8.37},
+        {ids: [172101, 189577], id: 189577, operacion: 140015, precio: 8.37}
+      ];
+      function ejecucionActualizarVenta(config){
+        if(!config || !Array.isArray(config.contratos_venta) || config.version === DEFAULT_CONTRATOS_CONFIG.version) return false;
         if(config.version === '1.1'){
           config.contratos_venta = JSON.parse(JSON.stringify(DEFAULT_CONTRATOS_CONFIG.contratos_venta));
-          config.version = DEFAULT_CONTRATOS_CONFIG.version;
-          return true;
+        }else{
+          config.contratos_venta.forEach(cv => {
+            const nuevo = EJEC_VENTA_2027.find(n => n.ids.includes(Number(cv.id)));
+            if(nuevo) Object.assign(cv, {id: nuevo.id, operacion: nuevo.operacion, precio: nuevo.precio});
+          });
         }
-        let cambio = false;
-        config.contratos_venta.forEach(cv => {
-          if(EJEC_IDS_VENTA_NUEVOS[cv.id]){ cv.id = EJEC_IDS_VENTA_NUEVOS[cv.id]; cambio = true; }
-        });
-        return cambio;
+        config.version = DEFAULT_CONTRATOS_CONFIG.version;
+        return true;
       }
 
       function ejecucionContratosCargarConfig(){
@@ -2480,7 +2485,7 @@
           const saved = localStorage.getItem('geam_contratos_config');
           if(saved) {
             ejecucionConfig = JSON.parse(saved);
-            if(ejecucionCambiarIdsVenta(ejecucionConfig)){
+            if(ejecucionActualizarVenta(ejecucionConfig)){
               localStorage.setItem('geam_contratos_config', JSON.stringify(ejecucionConfig));
             }
             // Si el localStorage guardado contiene contratos de OTROS, borrarlos completamente
@@ -3299,7 +3304,7 @@
           try {
             const imported = JSON.parse(e.target.result);
             if(imported && imported.contratos_venta && imported.contratos_compra){
-              ejecucionCambiarIdsVenta(imported);
+              ejecucionActualizarVenta(imported);
               // Filtrar posibles contratos OTROS en importaciones
               imported.contratos_venta = imported.contratos_venta.filter(
                 cv => cv.cliente_asociado !== 'OTROS' && cv.cliente_asociado !== 'OTRO'
