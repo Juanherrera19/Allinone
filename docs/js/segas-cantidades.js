@@ -35,16 +35,16 @@
       const SEGCANT_INFO = {
         general: '<strong>Declaración de cantidades a adquirir (trimestral)</strong><p>A más tardar el <strong>quinto día hábil del trimestre estándar de negociación</strong>, los compradores del mercado primario (comercializadores, usuarios no regulados y generadores térmicos) que requieran suministro de gas natural con respaldo físico deben declarar las cantidades totales de gas natural que desean adquirir de cada punto de entrega, para cada uno de los <strong>cuarenta (40) trimestres estándar</strong> siguientes al trimestre estándar de negociación.</p><ul><li>No se pueden declarar cantidades repetidas para una misma demanda en diferentes fuentes de suministro.</li><li>Las cantidades deben incluir las de usuarios regulados y no regulados atendidos por el comprador en el mercado minorista (literal c del artículo 21 de la Resolución CREG 102 015 de 2025).</li><li>La declaración se hace cargando un archivo plano.</li></ul>',
         notas: '<strong>Notas del cargue</strong><ul><li>El archivo se carga en formato .CSV (delimitado por comas) y <strong>no debe tener títulos</strong>.</li><li>Si se carga más de un archivo dentro del día de la declaración, el sistema toma la información del último.</li><li>El horizonte de los TEE debe ir completo, sin vacíos: los TEE que no tengan cantidad se declaran en cero (0).</li><li>Solo se permiten las combinaciones de tipo de demanda, tipo de demanda esencial y categoría esencial del artículo 2.2.2.1.4 del Decreto 1073 de 2015 (hoja de combinaciones demanda esencial del libro de códigos).</li></ul>',
-        trimestre: '<strong>Trimestre de negociación</strong><p>Es el trimestre estándar en el que se hace la declaración. Se declaran los 40 trimestres estándar siguientes a él. Por defecto es el de la fecha de hoy.</p><p>El año de gas N va de diciembre de N-1 a noviembre de N: diciembre-febrero es el trimestre 1, marzo-mayo el 2, junio-agosto el 3 y septiembre-noviembre el 4.</p>',
+        trimestre: '<strong>Trimestre de negociación</strong><p>Es el trimestre estándar en el que se hace la declaración. Se declaran los 40 trimestres estándar siguientes a él.</p><p>Por defecto queda el de la fecha de hoy. La lista avanza sola con el tiempo: muestra los 8 trimestres anteriores (para rehacer una declaración pasada), el actual y los 4 siguientes.</p><p>El año de gas N va de diciembre de N-1 a noviembre de N: diciembre-febrero es el trimestre 1, marzo-mayo el 2, junio-agosto el 3 y septiembre-noviembre el 4.</p>',
         comprador: '<strong>Código operador comprador</strong><p>Código del operador que realiza la carga. Debe corresponder a comercializadores, usuarios no regulados y generadores térmicos.</p><p>GEAM: 234262 · ATK: 234312.</p>',
-        punto: '<strong>Código del punto de entrega</strong><p>Código del punto de entrega en el que se registra la información. Debe corresponder a un campo de producción o a un punto de importación.</p><p>Escribe parte del nombre para buscarlo en el listado del libro de códigos.</p>',
+        punto: '<strong>Código del punto de entrega</strong><p>Código del punto de entrega en el que se registra la información. Debe corresponder a un campo de producción o a un punto de importación.</p><p>Escribe parte del nombre (sin importar tildes) o el código y elige el punto en la lista; también puedes moverte con las flechas y tomarlo con Enter.</p>',
         demanda: '<strong>Código del tipo de demanda</strong><p>Código del tipo de usuario que se va a atender: usuario regulado (1) o usuario no regulado (2).</p>',
         esencial: '<strong>Código tipo de demanda esencial</strong><p>Código del tipo de demanda: esencial (1) o no esencial (2).</p>',
         categoria: '', // se arma con la tabla de combinaciones (segcantInfoCategoria)
         anio: '<strong>Año de gas</strong><p>Año de gas del TEE para el que se reporta la información. El año de gas N va de diciembre de N-1 a noviembre de N.</p>',
         tee: '<strong>TEE</strong><p>Trimestre estándar de ejecución en que se cumple el compromiso de la entrega de gas natural. Esta columna toma valores de 1 a 40, contados desde el trimestre siguiente al de negociación.</p>',
         cantidad: '<strong>Cantidad en MBTUD</strong><p>Cantidades totales de gas natural que se desean adquirir del punto de entrega para el periodo correspondiente, expresadas en MBTUD.</p><p>Aquí se digita una vez por línea y se repite en los 40 TEE. Si no hay cantidad, va en cero (0).</p>',
-        cuadro: '<strong>Cuadro trimestral</strong><p>Una línea por punto de entrega y tipo de demanda, como la hoja CUADRO TRIM del Excel. Las listas solo dejan elegir combinaciones válidas: al escoger el tipo de demanda y si es esencial, la categoría muestra solo las que aplican.</p><p>Puedes importar el CSV o el Excel del trimestre anterior para partir de esas líneas.</p>',
+        cuadro: '<strong>Cuadro trimestral</strong><p>Una línea por punto de entrega y tipo de demanda, como la hoja CUADRO TRIM del Excel. La categoría esencial muestra todas las opciones del libro de códigos; al elegirla, el tipo de demanda y la demanda esencial se ajustan solos a una combinación válida (Industrial puede ser regulado o no regulado).</p><p>Puedes importar el CSV o el Excel del trimestre anterior para partir de esas líneas.</p>',
         resumen: '<strong>Resumen en tiempo real</strong><p>Total de MBTUD por punto de entrega y por categoría esencial, con las líneas del cuadro. Se actualiza mientras digitas.</p>',
         plano: '<strong>Archivo plano</strong><p>Hace lo de la hoja GENERADOR y la macro: cada línea del cuadro se repite en los 40 TEE con sus códigos y sale un CSV sin títulos, separado por comas.</p><p>Columnas: comprador, punto de entrega, tipo de demanda, tipo de demanda esencial, categoría esencial, año de gas, TEE y cantidad.</p>'
       };
@@ -175,15 +175,184 @@
         return SEGCANT_COMBINACIONES.filter(c=>c.demanda === demanda && c.esencial === esencial).map(c=>c.categoria);
       }
 
+      // Todas las categorías del libro de códigos (LISTAS!A5:A14, como la lista del Excel), agrupadas en esencial y no esencial.
+      function segcantOpcionesCategoria(actual){
+        const grupos = SEGCANT_ESENCIALES.map(esencial=>{
+          const categorias = [...new Set(SEGCANT_COMBINACIONES.filter(c=>c.esencial === esencial).map(c=>c.categoria))];
+          return `<optgroup label="Demanda ${esencial.toLowerCase()}">` +
+            categorias.map(c=>`<option value="${htmlEscape(c)}"${c === actual ? ' selected' : ''}>${htmlEscape(c)}</option>`).join('') + '</optgroup>';
+        }).join('');
+        const rara = actual && !SEGCANT_CATEGORIAS.includes(actual) ? `<option value="${htmlEscape(actual)}" selected>${htmlEscape(actual)} (no válida)</option>` : '';
+        return '<option value="">Elige…</option>' + grupos + rara;
+      }
+
+      // Al elegir la categoría, el tipo de demanda y la demanda esencial quedan en una combinación válida.
+      // Si la categoría admite varias (Industrial: regulado o no regulado), se respeta el tipo de demanda que ya tenía la línea.
+      function segcantAjustarACategoria(linea){
+        const combos = SEGCANT_COMBINACIONES.filter(c=>c.categoria === linea.categoria);
+        const combo = combos.find(c=>c.demanda === linea.demanda && c.esencial === linea.esencial) || combos.find(c=>c.demanda === linea.demanda) || combos[0];
+        if(!combo) return;
+        linea.demanda = combo.demanda;
+        linea.esencial = combo.esencial;
+      }
+
+      /* ---------- Buscador de puntos de entrega (lista propia, no la del navegador) ---------- */
+
+      const segcantPuntosBusqueda = SEGCANT_PUNTOS.map(([nombre, codigo])=>({nombre, codigo, clave:segcantNorm(nombre)}));
+      let segcantMenu = null;   // {el, input, items, activo}
+
+      // Por código exacto primero, luego los que empiezan por el texto y después los que lo contienen (sin importar tildes).
+      function segcantBuscarPuntos(texto){
+        const q = segcantNorm(texto);
+        if(!q) return segcantPuntosBusqueda;
+        const porCodigo = /^\d+$/.test(q) ? segcantPuntosBusqueda.filter(p=>String(p.codigo) === q) : [];
+        const empiezan = [];
+        const contienen = [];
+        segcantPuntosBusqueda.forEach(p=>{
+          if(porCodigo.includes(p)) return;
+          const pos = p.clave.indexOf(q);
+          if(pos === 0) empiezan.push(p);
+          else if(pos > 0) contienen.push(p);
+        });
+        return [...porCodigo, ...empiezan, ...contienen];
+      }
+
+      function segcantResaltar(p, q){
+        const pos = q ? p.clave.indexOf(q) : -1;
+        if(pos < 0 || p.clave.length !== p.nombre.length) return htmlEscape(p.nombre);
+        return htmlEscape(p.nombre.slice(0, pos)) + '<mark>' + htmlEscape(p.nombre.slice(pos, pos + q.length)) + '</mark>' + htmlEscape(p.nombre.slice(pos + q.length));
+      }
+
+      function segcantMenuIniciar(){
+        const el = document.createElement('div');
+        el.className = 'segcant-menu';
+        el.id = 'segcant-puntos-menu';
+        el.setAttribute('role', 'listbox');
+        el.setAttribute('aria-label', 'Puntos de entrega');
+        el.hidden = true;
+        document.body.appendChild(el);
+        segcantMenu = {el, input:null, items:[], activo:-1};
+        // mousedown y no click: así el campo no pierde el foco al elegir.
+        el.addEventListener('mousedown', event=>{
+          event.preventDefault();
+          const op = event.target.closest('[data-pos]');
+          if(op) segcantMenuElegir(Number(op.dataset.pos));
+        });
+        el.addEventListener('mousemove', event=>{
+          const op = event.target.closest('[data-pos]');
+          if(op && Number(op.dataset.pos) !== segcantMenu.activo) segcantMenuActivar(Number(op.dataset.pos), false);
+        });
+        window.addEventListener('scroll', event=>{ if(!el.hidden && !el.contains(event.target)) segcantMenuUbicar(); }, true);
+        window.addEventListener('resize', ()=>{ if(!el.hidden) segcantMenuUbicar(); });
+      }
+
+      // alEnfocar: si el campo ya tiene un punto del listado, se muestra el listado completo con ese punto marcado.
+      function segcantMenuAbrir(input, alEnfocar){
+        const m = segcantMenu;
+        if(!m) return;
+        const exacto = segcantPunto(input.value);
+        const completo = alEnfocar && exacto;
+        const q = completo ? '' : segcantNorm(input.value);
+        m.input = input;
+        m.items = completo ? segcantPuntosBusqueda : segcantBuscarPuntos(input.value);
+        m.activo = !m.items.length ? -1 : exacto ? Math.max(0, m.items.findIndex(p=>p.codigo === exacto.codigo)) : 0;
+        m.el.innerHTML = m.items.length
+          ? `<div class="segcant-menu-cuenta">${m.items.length === segcantPuntosBusqueda.length ? `${m.items.length} puntos de entrega` : `${m.items.length} ${m.items.length === 1 ? 'coincidencia' : 'coincidencias'}`}</div>` +
+            m.items.map((p, i)=>`<div class="segcant-menu-op" role="option" id="segcant-op-${i}" data-pos="${i}" aria-selected="false"><span>${segcantResaltar(p, q)}</span><span class="segcant-cod-mini">${p.codigo}</span></div>`).join('')
+          : '<div class="segcant-menu-vacio">No hay puntos con ese nombre o código en el listado.</div>';
+        m.el.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        segcantMenuUbicar();
+        if(m.activo >= 0) segcantMenuActivar(m.activo, true);
+        else input.removeAttribute('aria-activedescendant');
+      }
+
+      function segcantMenuUbicar(){
+        const m = segcantMenu;
+        if(!m || m.el.hidden) return;
+        const input = m.input;
+        if(!input || !input.isConnected){ segcantMenuCerrar(); return; }
+        const r = input.getBoundingClientRect();
+        if(r.bottom < 0 || r.top > window.innerHeight){ segcantMenuCerrar(); return; }
+        const ancho = Math.min(Math.max(r.width, 340), window.innerWidth - 16);
+        m.el.style.width = ancho + 'px';
+        m.el.style.left = Math.max(8, Math.min(r.left, window.innerWidth - ancho - 8)) + 'px';
+        const abajo = window.innerHeight - r.bottom - 12;
+        const arriba = r.top - 12;
+        const haciaAbajo = abajo >= 220 || abajo >= arriba;
+        m.el.style.maxHeight = Math.max(120, Math.min(320, haciaAbajo ? abajo : arriba)) + 'px';
+        if(haciaAbajo){ m.el.style.top = (r.bottom + 4) + 'px'; m.el.style.bottom = ''; }
+        else{ m.el.style.top = ''; m.el.style.bottom = (window.innerHeight - r.top + 4) + 'px'; }
+      }
+
+      function segcantMenuActivar(i, desplazar){
+        const m = segcantMenu;
+        if(!m.items.length) return;
+        m.activo = (i + m.items.length) % m.items.length;
+        m.el.querySelectorAll('.segcant-menu-op.activo').forEach(op=>{ op.classList.remove('activo'); op.setAttribute('aria-selected', 'false'); });
+        const op = m.el.querySelector(`[data-pos="${m.activo}"]`);
+        if(!op) return;
+        op.classList.add('activo');
+        op.setAttribute('aria-selected', 'true');
+        if(m.input) m.input.setAttribute('aria-activedescendant', op.id);
+        if(desplazar){
+          const arriba = op.offsetTop - (m.el.querySelector('.segcant-menu-cuenta')?.offsetHeight || 0);
+          if(arriba < m.el.scrollTop) m.el.scrollTop = arriba;
+          else if(op.offsetTop + op.offsetHeight > m.el.scrollTop + m.el.clientHeight) m.el.scrollTop = op.offsetTop + op.offsetHeight - m.el.clientHeight;
+        }
+      }
+
+      function segcantMenuElegir(i){
+        const m = segcantMenu;
+        const p = m.items[i];
+        const input = m.input;
+        if(!p || !input) return;
+        input.value = p.nombre;
+        const linea = segcantEstado().lineas[Number(input.closest('tr').dataset.i)];
+        if(linea) linea.punto = p.nombre;
+        segcantGuardar();
+        segcantActualizar();
+        segcantMenuCerrar();
+      }
+
+      function segcantMenuCerrar(){
+        const m = segcantMenu;
+        if(!m) return;
+        m.el.hidden = true;
+        if(m.input){
+          m.input.setAttribute('aria-expanded', 'false');
+          m.input.removeAttribute('aria-activedescendant');
+        }
+        m.input = null;
+      }
+
+      function segcantMenuTeclas(event){
+        const m = segcantMenu;
+        const input = event.target;
+        const abierto = m && !m.el.hidden && m.input === input;
+        if(event.key === 'ArrowDown' || event.key === 'ArrowUp'){
+          event.preventDefault();
+          if(!abierto) segcantMenuAbrir(input, true);
+          else segcantMenuActivar(m.activo + (event.key === 'ArrowDown' ? 1 : -1), true);
+        }else if(event.key === 'Enter'){
+          if(abierto && m.activo >= 0){ event.preventDefault(); segcantMenuElegir(m.activo); }
+        }else if(event.key === 'Escape'){
+          if(abierto){ event.preventDefault(); event.stopPropagation(); segcantMenuCerrar(); segcantActualizar(); }
+        }else if(event.key === 'Tab'){
+          // Con Tab se toma el punto marcado si lo escrito todavía no es un punto del listado.
+          if(abierto && m.activo >= 0 && input.value.trim() && !segcantPunto(input.value)) segcantMenuElegir(m.activo);
+        }
+      }
+
       function segcantFilaHtml(linea, i){
         const punto = segcantPunto(linea.punto);
         return `<tr data-i="${i}">` +
           `<td class="segcant-n">${i + 1}</td>` +
-          `<td><input type="text" class="segcant-punto" list="segcant-puntos-lista" data-campo="punto" value="${htmlEscape(linea.punto)}" placeholder="Busca el punto" autocomplete="off" aria-label="Punto de entrega, línea ${i + 1}" /></td>` +
+          `<td><input type="text" class="segcant-punto" data-campo="punto" value="${htmlEscape(linea.punto)}" placeholder="Busca por nombre o código" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="segcant-puntos-menu" aria-label="Punto de entrega, línea ${i + 1}" /></td>` +
           `<td class="segcant-cod">${punto ? punto.codigo : '—'}</td>` +
           `<td><select data-campo="demanda" aria-label="Tipo de demanda, línea ${i + 1}">${segcantOpciones(SEGCANT_DEMANDAS, linea.demanda, 'Elige…')}</select></td>` +
           `<td><select data-campo="esencial" aria-label="Tipo de demanda esencial, línea ${i + 1}">${segcantOpciones(SEGCANT_ESENCIALES, linea.esencial, 'Elige…')}</select></td>` +
-          `<td><select data-campo="categoria" aria-label="Categoría esencial, línea ${i + 1}">${segcantOpciones(segcantCategoriasPara(linea.demanda, linea.esencial), linea.categoria, 'Elige…')}</select></td>` +
+          `<td><select data-campo="categoria" aria-label="Categoría esencial, línea ${i + 1}">${segcantOpcionesCategoria(linea.categoria)}</select></td>` +
           `<td class="num"><input type="text" inputmode="numeric" class="segcant-cantidad" data-campo="cantidad" value="${htmlEscape(linea.cantidad)}" autocomplete="off" aria-label="Cantidad en MBTUD, línea ${i + 1}" /></td>` +
           `<td><button type="button" class="segcant-quitar" data-quitar="${i}" title="Quitar línea" aria-label="Quitar línea ${i + 1}">✕</button></td>` +
           '</tr>';
@@ -191,6 +360,7 @@
 
       function segcantPintarCuadro(){
         const lineas = segcantEstado().lineas;
+        segcantMenuCerrar();
         document.getElementById('segcant-cuerpo').innerHTML = lineas.map(segcantFilaHtml).join('');
         segcantActualizar();
       }
@@ -269,17 +439,21 @@
         const revision = segcantRevisar(lineas);
 
         const todasVacias = revision.every(r=>r.vacia);
+        // Mientras se escribe el punto (lista abierta) no se avisa que falta o que no está en el listado: se avisa al salir del campo.
+        const escribiendo = segcantMenu && !segcantMenu.el.hidden && segcantMenu.input ? Number(segcantMenu.input.closest('tr').dataset.i) : -1;
+        const deEscritura = e=>e.startsWith('el punto «') || e === 'falta el punto de entrega' || e.startsWith('está vacía');
+        const visibles = revision.map((r, i)=>i === escribiendo ? r.errores.filter(e=>!deEscritura(e)) : r.errores);
         lineas.forEach((linea, i)=>{
           const fila = document.querySelector(`#segcant-cuerpo tr[data-i="${i}"]`);
           if(!fila) return;
-          fila.classList.toggle('con-error', revision[i].errores.length > 0 && !todasVacias);
+          fila.classList.toggle('con-error', visibles[i].length > 0 && !todasVacias);
           fila.querySelector('.segcant-cod').textContent = revision[i].punto ? revision[i].punto.codigo : '—';
         });
         const total = revision.reduce((s, r)=>s + (r.cantidad || 0), 0);
         document.getElementById('segcant-total').textContent = segcantMiles(total);
 
         const errores = [];
-        revision.forEach((r, i)=>{ if(r.errores.length) errores.push(`Línea ${i + 1}: ${r.errores.join('; ')}.`); });
+        visibles.forEach((lista, i)=>{ if(lista.length) errores.push(`Línea ${i + 1}: ${lista.join('; ')}.`); });
         const avisos = [];
         if(todasVacias) avisos.push(registroAviso('info', 'Llena la primera línea (punto, tipo de demanda y cantidad) o importa el CSV o el Excel del trimestre anterior para partir de sus líneas.'));
         else if(errores.length) avisos.push(registroAviso('error', 'Corrige estas líneas para generar el archivo:', errores));
@@ -289,7 +463,7 @@
 
         segcantPintarResumen(lineas, revision);
 
-        const listo = lineas.length > 0 && !errores.length;
+        const listo = lineas.length > 0 && revision.every(r=>!r.errores.length);
         const nombre = segcantNombreArchivo();
         segcantResultado = listo ? {texto:segcantTextoCsv(lineas, revision), nombre} : null;
         document.getElementById('segcant-totales').innerHTML = listo
@@ -313,13 +487,21 @@
         segcantPintarTee();
       }
 
+      // La lista se arma con la fecha de hoy cada vez que se abre el portal, así que avanza sola con cada trimestre:
+      // los 8 anteriores (para rehacer declaraciones pasadas), el actual (elegido por defecto) y los 4 siguientes.
+      const SEGCANT_TRIM_ATRAS = 8;
+      const SEGCANT_TRIM_ADELANTE = 4;
+
       function segcantLlenarTrimestres(){
         const hoy = segcantTrimestreDe(new Date());
         const select = document.getElementById('segcant-trimestre');
-        select.innerHTML = [-2, -1, 0, 1, 2].map(n=>{
+        const grupos = new Map();
+        for(let n = -SEGCANT_TRIM_ATRAS; n <= SEGCANT_TRIM_ADELANTE; n++){
           const t = segcantMover(hoy, n);
-          return `<option value="${t.anio}-${t.trim}"${n === 0 ? ' selected' : ''}>${segcantTextoTrimestre(t)} · año de gas ${t.anio}, trimestre ${t.trim}${n === 0 ? ' (actual)' : ''}</option>`;
-        }).join('');
+          if(!grupos.has(t.anio)) grupos.set(t.anio, []);
+          grupos.get(t.anio).push(`<option value="${t.anio}-${t.trim}"${n === 0 ? ' selected' : ''}>${segcantTextoTrimestre(t)} · año de gas ${t.anio}, trimestre ${t.trim}${n === 0 ? ' (actual)' : ''}</option>`);
+        }
+        select.innerHTML = [...grupos].map(([anio, opciones])=>`<optgroup label="Año de gas ${anio}">${opciones.join('')}</optgroup>`).join('');
         segcantNegociacion = hoy;
       }
 
@@ -451,7 +633,7 @@
 
       function segcantInfoCategoria(){
         return '<strong>Código categoría esencial</strong><p>Código del tipo de categoría esencial: i) Estaciones de compresión del SNT, ii) Residenciales y pequeños usuarios comerciales, iii) GNVC, iv) Refinería y v) No esencial.</p>' +
-          '<p>Combinaciones válidas (tipo de demanda · demanda esencial · categoría):</p><ul>' +
+          '<p>Al elegir la categoría, el tipo de demanda y la demanda esencial se ajustan solos. Combinaciones válidas (tipo de demanda · demanda esencial · categoría):</p><ul>' +
           SEGCANT_COMBINACIONES.map(c=>`<li>${htmlEscape(c.demanda)} (${c.codDemanda}) · ${htmlEscape(c.esencial)} (${c.codEsencial}) · ${htmlEscape(c.categoria)} (${c.codCategoria})</li>`).join('') + '</ul>';
       }
 
@@ -509,9 +691,9 @@
 
       function segcantIniciar(){
         if(!document.getElementById('pane-segas-cantidades') || !document.getElementById('segcant-cuerpo')) return;
-        document.getElementById('segcant-puntos-lista').innerHTML = SEGCANT_PUNTOS.map(([nombre, codigo])=>`<option value="${htmlEscape(nombre)}">${codigo}</option>`).join('');
         segcantLlenarTrimestres();
         segcantInfoIniciar();
+        segcantMenuIniciar();
 
         document.getElementById('segcant-trimestre').addEventListener('change', event=>{
           const [anio, trim] = event.target.value.split('-').map(Number);
@@ -537,16 +719,25 @@
           }
           segcantGuardar();
           segcantActualizar();
+          if(campo === 'punto') segcantMenuAbrir(event.target, false);
         });
-        // Al salir del punto, se deja escrito como en el listado (mayúsculas y tildes).
+        cuerpo.addEventListener('focusin', event=>{ if(event.target.dataset.campo === 'punto') segcantMenuAbrir(event.target, true); });
+        cuerpo.addEventListener('click', event=>{
+          // Si se cerró con Escape, un clic en el campo lo vuelve a abrir.
+          if(event.target.dataset.campo === 'punto' && segcantMenu.el.hidden) segcantMenuAbrir(event.target, true);
+        });
+        cuerpo.addEventListener('keydown', event=>{ if(event.target.dataset.campo === 'punto') segcantMenuTeclas(event); });
+        // Al salir del punto se cierra la lista y se deja escrito como en el listado (mayúsculas y tildes).
         cuerpo.addEventListener('focusout', event=>{
           if(event.target.dataset.campo !== 'punto') return;
+          if(segcantMenu.input === event.target) segcantMenuCerrar();
           const punto = segcantPunto(event.target.value);
           if(punto && event.target.value !== punto.nombre){
             event.target.value = punto.nombre;
             segcantEstado().lineas[Number(event.target.closest('tr').dataset.i)].punto = punto.nombre;
             segcantGuardar();
           }
+          segcantActualizar();
         });
         cuerpo.addEventListener('change', event=>{
           const campo = event.target.dataset.campo;
@@ -554,15 +745,15 @@
           const i = Number(event.target.closest('tr').dataset.i);
           const linea = segcantEstado().lineas[i];
           linea[campo] = event.target.value;
-          // Si la categoría ya no aplica para el tipo de demanda elegido, se deja vacía para escogerla de nuevo.
-          if(campo !== 'categoria' && linea.categoria && !segcantCategoriasPara(linea.demanda, linea.esencial).includes(linea.categoria)) linea.categoria = '';
+          // La categoría manda: al elegirla, el tipo de demanda y la demanda esencial se ajustan a una combinación válida.
+          if(campo === 'categoria') segcantAjustarACategoria(linea);
+          // Si al cambiar el tipo de demanda la categoría ya no aplica, se deja vacía para escogerla de nuevo.
+          else if(linea.categoria && !segcantCategoriasPara(linea.demanda, linea.esencial).includes(linea.categoria)) linea.categoria = '';
           segcantGuardar();
-          if(campo !== 'categoria') segcantPintarFila(i);
+          segcantPintarFila(i);
+          const select = document.querySelector(`#segcant-cuerpo tr[data-i="${i}"] select[data-campo="${campo}"]`);
+          if(select) select.focus();
           segcantActualizar();
-          if(campo !== 'categoria'){
-            const select = document.querySelector(`#segcant-cuerpo tr[data-i="${i}"] select[data-campo="${campo}"]`);
-            if(select) select.focus();
-          }
         });
         cuerpo.addEventListener('click', event=>{
           const boton = event.target.closest('[data-quitar]');
