@@ -101,6 +101,34 @@
 
       const registroCompradores = new Map(REGISTRO_COMPRADORES.map(([nombre, codigo])=>[registroNorm(nombre), codigo]));
 
+
+
+      // El diario escribe el comprador de varias formas ("VANTI", "Vanti S.A. ESP", "VANTI SA ESP"): si no
+
+      // coincide tal cual con la Tabla12, se compara sin la forma societaria del final (S.A., S.A.S., E.S.P., BIC, LTDA).
+
+      function registroClaveEmpresa(nombre){
+
+        let clave = registroNorm(nombre).replace(/\./g, '').replace(/[,;]/g, ' ').replace(/\s+/g, ' ').replace(/\bS A S\b/g, 'SAS').replace(/\bS A\b/g, 'SA').replace(/\bE S P\b/g, 'ESP').trim();
+
+        let antes;
+
+        do{ antes = clave; clave = clave.replace(/\s+(SA|SAS|ESP|BIC|LTDA)$/, ''); }while(clave !== antes);
+
+        return clave;
+
+      }
+
+      const registroCompradoresClave = new Map(REGISTRO_COMPRADORES.map(([nombre, codigo])=>[registroClaveEmpresa(nombre), codigo]));
+
+      function registroCodigoComprador(nombre){
+
+        const exacto = registroCompradores.get(registroNorm(nombre));
+
+        return exacto !== undefined ? exacto : registroCompradoresClave.get(registroClaveEmpresa(nombre));
+
+      }
+
       const registroEsencial = new Map(REGISTRO_ESENCIAL.map(([sector, mercado, codigo])=>[registroNorm(sector) + '|' + registroNorm(mercado), codigo]));
 
 
@@ -409,7 +437,7 @@
 
       function registroFirma(filas){
 
-        return (filas || []).map(fila=>[registroContrato(fila.contrato), registroNorm(fila.comprador), registroNorm(fila.punto), registroNorm(fila.mercado), registroNorm(fila.sector), fila.mbtu].join('|')).sort().join('\n');
+        return (filas || []).map(fila=>[registroContrato(fila.contrato), registroCodigoComprador(fila.comprador) ?? registroClaveEmpresa(fila.comprador), registroNorm(fila.punto), registroNorm(fila.mercado), registroNorm(fila.sector), fila.mbtu].join('|')).sort().join('\n');
 
       }
 
@@ -479,7 +507,7 @@
 
           const codigoSector = registroSectores.get(sector);
 
-          const codigoComprador = registroCompradores.get(registroNorm(fila.comprador));
+          const codigoComprador = registroCodigoComprador(fila.comprador);
 
           const codigoEsencial = registroEsencial.get(sector + '|' + mercado);
 
@@ -573,13 +601,19 @@
 
       // Compara las filas nuevas con las anteriores para avisar cambios de punto, contratos nuevos y
 
-      // contratos que ya no vienen. Los puntos se comparan por sus codigos, no por como se escriben.
+      // contratos que ya no vienen. Los puntos y los compradores se comparan por sus codigos, no por como se
+
+      // escriben ("VANTI" y "Vanti S.A. ESP" son el mismo comprador).
 
       function registroCambios(anteriores, nuevas){
 
         if(!anteriores || !anteriores.length) return [];
 
-        const base = fila=>[registroContrato(fila.contrato), registroNorm(fila.comprador), registroNorm(fila.sector), registroNorm(fila.mercado)].join('|');
+        const comprador = fila=>{ const c = registroCodigoComprador(fila.comprador); return c === undefined ? '?' + registroClaveEmpresa(fila.comprador) : String(c); };
+
+        const base = fila=>[registroContrato(fila.contrato), comprador(fila), registroNorm(fila.sector), registroNorm(fila.mercado)].join('|');
+
+        const describir = fila=>`${registroContrato(fila.contrato)} · ${fila.comprador} · ${fila.punto} · ${fila.sector}`;
 
         const codigos = fila=>{ const p = registroBuscarPunto(fila.punto); return p ? `${p.proceso}/${p.codigo}/${p.tramo}` : '?' + registroNorm(fila.punto); };
 
@@ -599,19 +633,43 @@
 
         pendientes.forEach(fila=>{
 
-          const i = previas.findIndex(previa=>previa.base === base(fila));
+          let i = previas.findIndex(previa=>previa.base === base(fila));
 
-          if(i < 0){ avisos.push(`Contrato nuevo: ${registroContrato(fila.contrato)} · ${fila.punto} · ${fila.sector}.`); return; }
+          if(i >= 0){
+
+            const [previa] = previas.splice(i, 1);
+
+            const p = registroBuscarPunto(fila.punto);
+
+            avisos.push(`${registroContrato(fila.contrato)} cambió de punto: ${previa.fila.punto} → ${fila.punto}` + (p ? ` (código ${p.codigo}, tramo ${p.tramo}).` : '.'));
+
+            return;
+
+          }
+
+          // El mismo contrato con otro comprador, mercado o sector: se dice que cambio, en vez de darlo por nuevo y por quitado.
+
+          i = previas.findIndex(previa=>registroContrato(previa.fila.contrato) === registroContrato(fila.contrato));
+
+          if(i < 0){ avisos.push(`Contrato nuevo: ${describir(fila)}.`); return; }
 
           const [previa] = previas.splice(i, 1);
 
-          const p = registroBuscarPunto(fila.punto);
+          const cambios = [];
 
-          avisos.push(`${registroContrato(fila.contrato)} cambió de punto: ${previa.fila.punto} → ${fila.punto}` + (p ? ` (código ${p.codigo}, tramo ${p.tramo}).` : '.'));
+          if(comprador(previa.fila) !== comprador(fila)) cambios.push(`comprador ${previa.fila.comprador} → ${fila.comprador}`);
+
+          if(registroNorm(previa.fila.mercado) !== registroNorm(fila.mercado)) cambios.push(`mercado ${previa.fila.mercado} → ${fila.mercado}`);
+
+          if(registroNorm(previa.fila.sector) !== registroNorm(fila.sector)) cambios.push(`sector ${previa.fila.sector} → ${fila.sector}`);
+
+          if(previa.codigos !== codigos(fila)) cambios.push(`punto ${previa.fila.punto} → ${fila.punto}`);
+
+          avisos.push(`${registroContrato(fila.contrato)} cambió: ${cambios.join('; ')}.`);
 
         });
 
-        previas.forEach(({fila})=>avisos.push(`Ya no viene: ${registroContrato(fila.contrato)} · ${fila.punto} · ${fila.sector}.`));
+        previas.forEach(({fila})=>avisos.push(`Ya no viene: ${describir(fila)}.`));
 
         return avisos;
 
