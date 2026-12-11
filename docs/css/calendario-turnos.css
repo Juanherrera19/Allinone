@@ -22,7 +22,6 @@
 .calt-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 10px 4px 5px;border-radius:16px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155;cursor:pointer}
 .calt-chip-fijo{cursor:default;padding-left:10px}
 .calt-chip-nombre{font-weight:700;color:var(--accent)}
-.calt-chip-dias{color:var(--muted);font-size:12px}
 .calt-color{width:26px;height:26px;padding:0;border:2px solid #fff;border-radius:50%;background:none;cursor:pointer;box-shadow:0 0 0 1px #cbd5e1;flex-shrink:0}
 .calt-color::-webkit-color-swatch-wrapper{padding:0}
 .calt-color::-webkit-color-swatch{border:none;border-radius:50%}
@@ -32,6 +31,23 @@
 .calt-marca-muestra.carnaval{border-right-color:var(--calt-carnaval)}
 .calt-ent-muestra{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:16px;font-weight:700;color:var(--accent)}
 .calt-cambio-muestra{flex-shrink:0;display:inline-block;width:14px;height:14px;border-radius:3px;border:2px dashed var(--accent)}
+
+/* Resumen del año por persona */
+.calt-resumen{margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0}
+.calt-resumen-titulo{margin:0 0 10px;font-size:14px;color:var(--accent)}
+.calt-resumen-personas{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}
+.calt-resumen-persona{padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;border-left:5px solid var(--c, #94a3b8);background:#f8fafc}
+.calt-resumen-nombre{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--accent);font-size:14px}
+.calt-resumen-nombre .calt-punto{margin-top:0}
+.calt-resumen-cifras{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 0}
+.calt-resumen-cifras div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:2px}
+.calt-resumen-cifras dt{font-size:11.5px;color:var(--muted);line-height:1.25}
+.calt-resumen-cifras dd{margin:0;font-size:22px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.1}
+.calt-resumen-persona details{margin-top:8px;font-size:13px}
+.calt-resumen-persona summary{cursor:pointer;color:var(--accent);font-weight:600}
+.calt-resumen-lista{margin-top:6px}
+.calt-resumen-nada{margin-top:8px;font-size:12.5px}
+.calt-resumen-total{margin-top:8px;font-size:12.5px}
 
 .calt-reglas{margin-top:12px;font-size:13.5px;color:#334155}
 .calt-reglas summary{cursor:pointer;font-weight:600;color:var(--accent)}
@@ -99,6 +115,13 @@
 .calt-acciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .calt-importar{cursor:pointer}
 .calt-restablecer{color:var(--highlight);border-color:#f3b1aa}
+
+/* «Calendario de turnos» arriba del menú lateral */
+nav button.nav-calendario{gap:8px;margin:0 0 12px;padding:9px 10px;font-weight:700;color:#334155;border-color:#e2e8f0;background:#f8fafc}
+nav button.nav-calendario span{font-weight:700}
+nav button.nav-calendario.active{background:linear-gradient(135deg, #0b2340 0%, #1e3a5f 100%);color:#fff;border-color:rgba(255,255,255,.1)}
+.nav-icon-calendario{color:#e11d48}
+nav button.nav-calendario.active .nav-icon-calendario{color:#fda4af}
 
 /* El nombre del portal vuelve al calendario */
 .calt-volver{cursor:pointer}

@@ -258,18 +258,60 @@
       }
 
       function caltPintarLeyenda(){
-        const desde = caltDia(caltAnio, 1, 1);
-        const hasta = caltDia(caltAnio + 1, 1, 1);
-        const dias = new Map();
-        for(let n = desde; n < hasta; n++){ const id = caltEfectiva(n).id; dias.set(id, (dias.get(id) || 0) + 1); }
         const personas = caltConfig.personas.map(p=>
-          `<label class="calt-chip" data-persona="${p.id}" title="Cambiar el color de ${htmlEscape(p.nombre)}"><input type="color" class="calt-color" data-color-persona="${p.id}" value="${p.color}" aria-label="Color de ${htmlEscape(p.nombre)}"><span class="calt-chip-nombre">${htmlEscape(p.nombre)}</span><span class="calt-chip-dias">${dias.get(p.id) || 0} días en ${caltAnio}</span></label>`).join('');
+          `<label class="calt-chip" data-persona="${p.id}" title="Cambiar el color de ${htmlEscape(p.nombre)}"><input type="color" class="calt-color" data-color-persona="${p.id}" value="${p.color}" aria-label="Color de ${htmlEscape(p.nombre)}"><span class="calt-chip-nombre">${htmlEscape(p.nombre)}</span></label>`).join('');
         const marcas =
           `<label class="calt-chip" title="Cambiar el color de los festivos"><input type="color" class="calt-color" data-color-tipo="festivo" value="${caltConfig.colores.festivo}" aria-label="Color de los festivos"><span class="calt-marca-muestra festivo" aria-hidden="true"></span>Festivo</label>` +
           `<label class="calt-chip" title="Cambiar el color del Carnaval"><input type="color" class="calt-color" data-color-tipo="carnaval" value="${caltConfig.colores.carnaval}" aria-label="Color del Carnaval de Barranquilla"><span class="calt-marca-muestra carnaval" aria-hidden="true"></span>Carnaval de Barranquilla</label>` +
           '<span class="calt-chip calt-chip-fijo"><span class="calt-ent-muestra" aria-hidden="true">⇄</span>Entrega de turno</span>' +
           '<span class="calt-chip calt-chip-fijo"><span class="calt-cambio-muestra" aria-hidden="true"></span>Cambio puntual</span>';
         document.getElementById('calt-leyenda').innerHTML = personas + marcas;
+      }
+
+      // Resumen del año por persona: días de turno, festivos y días de Carnaval que le tocan
+      // (con los cambios puntuales ya aplicados).
+      function caltPintarResumen(){
+        const y = caltAnio;
+        const {festivos, carnaval} = caltCalendarioAnio(y);
+        const datos = new Map(caltConfig.personas.map(p=>[p.id, {dias:0, festivos:[], carnaval:[]}]));
+        const desde = caltDia(y, 1, 1);
+        const hasta = caltDia(y + 1, 1, 1);
+        for(let n = desde; n < hasta; n++){
+          const d = datos.get(caltEfectiva(n).id);
+          d.dias++;
+          if(festivos.has(n)) d.festivos.push(n);
+          if(carnaval.has(n)) d.carnaval.push(n);
+        }
+        const corto = n=>{
+          const p = caltPartes(n);
+          return `${CALT_DIAS[p.dow].slice(0, 3)} ${p.d} ${CALT_MESES[p.m - 1].slice(0, 3).toLowerCase()}`;
+        };
+        const plural = (n, uno, varios)=>`${n} ${n === 1 ? uno : varios}`;
+        const contenedor = document.getElementById('calt-resumen-personas');
+        // Conserva abiertas las listas que el usuario abrió.
+        const abiertas = new Set([...contenedor.querySelectorAll('details[open]')].map(d=>d.dataset.persona));
+        document.getElementById('calt-resumen-titulo').textContent = `Resumen de ${y} por persona`;
+        contenedor.innerHTML = caltConfig.personas.map(p=>{
+          const d = datos.get(p.id);
+          const items = [
+            ...d.festivos.map(n=>`<li><span class="calt-marca-muestra festivo" aria-hidden="true"></span><span>${htmlEscape(corto(n))} · ${htmlEscape(festivos.get(n).nombre)}</span></li>`),
+            ...d.carnaval.map(n=>`<li><span class="calt-marca-muestra carnaval" aria-hidden="true"></span><span>${htmlEscape(corto(n))} · ${htmlEscape(carnaval.get(n))}</span></li>`)
+          ];
+          return `<article class="calt-resumen-persona" data-persona="${p.id}">` +
+            `<div class="calt-resumen-nombre"><span class="calt-punto" aria-hidden="true"></span>${htmlEscape(p.nombre)}</div>` +
+            '<dl class="calt-resumen-cifras">' +
+            `<div><dt>Días de turno</dt><dd>${d.dias}</dd></div>` +
+            `<div><dt>Festivos</dt><dd>${d.festivos.length}</dd></div>` +
+            `<div><dt>Días de Carnaval</dt><dd>${d.carnaval.length}</dd></div>` +
+            '</dl>' +
+            (items.length
+              ? `<details data-persona="${p.id}"${abiertas.has(p.id) ? ' open' : ''}><summary>Ver cuáles</summary><ul class="calt-notas calt-resumen-lista">${items.join('')}</ul></details>`
+              : '<div class="muted calt-resumen-nada">No le toca ningún festivo.</div>') +
+            '</article>';
+        }).join('');
+        const diasFestivos = festivos.size;
+        document.getElementById('calt-resumen-total').textContent =
+          `En ${y} hay ${hasta - desde} días, ${plural(diasFestivos, 'festivo', 'festivos')} y ${plural(carnaval.size, 'día', 'días')} de Carnaval (de sábado a martes). Los conteos ya incluyen los cambios puntuales.`;
       }
 
       function caltPintarMeses(){
@@ -352,6 +394,7 @@
         caltPintarColores();
         caltPintarHoy();
         caltPintarLeyenda();
+        caltPintarResumen();
         caltPintarMeses();
         caltPintarCambios();
         caltPintarModo();
@@ -456,8 +499,19 @@
           if(n !== null) caltEnfocarDia(n);
         });
 
+        // Botón «Calendario de turnos» arriba del menú: queda marcado mientras se ve esta pantalla.
+        const botonMenu = document.getElementById('btn-calendario');
+        const marcarMenu = ()=>{
+          if(!botonMenu) return;
+          botonMenu.classList.toggle('active', !raiz.hidden);
+          if(raiz.hidden) botonMenu.removeAttribute('aria-current');
+          else botonMenu.setAttribute('aria-current', 'page');
+        };
+        marcarMenu();
+
         // Al abrir una herramienta se cierra todo lo flotante; al volver, se repinta (por si cambió el día).
         new MutationObserver(()=>{
+          marcarMenu();
           flotante.hidden = raiz.hidden;
           if(raiz.hidden){
             caltCerrarDia();

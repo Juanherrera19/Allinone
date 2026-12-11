@@ -59,6 +59,12 @@
         </div>
 
 
+        <!-- Calendario de turnos: es la pantalla de inicio (js/calendario-turnos.js) -->
+        <button type="button" id="btn-calendario" class="nav-calendario" onclick="selectTool(null)">
+          <svg class="nav-summary-icon nav-icon-calendario" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg>
+          <span>Calendario de turnos</span>
+        </button>
+
         <!-- Botones para expandir y plegar todo el menú -->
         <div class="nav-toggle-bar">
           <span class="nav-toggle-title">Secciones</span>
@@ -189,7 +195,7 @@
             <div class="calt-titulo-fila">
               <div>
                 <h2 class="calt-titulo">Calendario de turnos</h2>
-                <div class="muted">Para operar, elige una herramienta en el menú lateral. Para volver aquí, haz clic en «All-in-One» arriba a la izquierda.</div>
+                <div class="muted">Para operar, elige una herramienta en el menú lateral. Para volver aquí, usa «Calendario de turnos», arriba de todo en el menú, o haz clic en «All-in-One».</div>
               </div>
               <div class="calt-anio" role="group" aria-label="Año del calendario">
                 <button type="button" class="calt-flecha" id="calt-anterior" aria-label="Año anterior">‹</button>
@@ -200,6 +206,11 @@
             </div>
             <div class="calt-hoy" id="calt-hoy-resumen"></div>
             <div class="calt-leyenda" id="calt-leyenda"></div>
+            <section class="calt-resumen" aria-labelledby="calt-resumen-titulo">
+              <h3 class="calt-resumen-titulo" id="calt-resumen-titulo"></h3>
+              <div class="calt-resumen-personas" id="calt-resumen-personas"></div>
+              <div class="muted calt-resumen-total" id="calt-resumen-total"></div>
+            </section>
             <details class="calt-reglas">
               <summary>¿Cómo se arma el calendario?</summary>
               <ul>

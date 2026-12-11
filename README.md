@@ -87,10 +87,11 @@ El menú lateral de `docs/index.html` agrupa las herramientas así. Las marcadas
 
 ### Pantalla de inicio · Calendario de turnos
 
-Al abrir el portal, o al hacer clic en «All-in-One» arriba a la izquierda, se ve el calendario anual de turnos, mes a mes y día a día. Reemplaza el Excel `CALENDARIO GEAM.xlsx`.
+Al abrir el portal se ve el calendario anual de turnos, mes a mes y día a día. Reemplaza el Excel `CALENDARIO GEAM.xlsx`. Desde cualquier herramienta se vuelve con «Calendario de turnos», arriba de todo en el menú lateral (también en el menú del celular), o con un clic en «All-in-One».
 
 - **Regla:** cada martes se entrega el turno a la siguiente persona de la rotación. Si el martes es festivo, o es martes de Carnaval de Barranquilla, se entrega el siguiente día hábil (normalmente el miércoles) y el martes sigue con quien venía.
 - **Festivos de Colombia:** se calculan solos para cualquier año con la Ley Emiliani (Ley 51 de 1983), la Semana Santa según la Pascua y la Virgen de Chiquinquirá (Ley 2578 de 2026, desde 2026). El Carnaval va de sábado a martes antes del Miércoles de Ceniza. Los festivos y el Carnaval llevan una esquina de color y se listan debajo de cada mes.
+- **Resumen del año por persona:** días de turno, festivos y días de Carnaval que le tocan a cada uno, con la lista de cuáles («Ver cuáles»). Los conteos ya incluyen los cambios puntuales.
 - **Cambios puntuales:** al hacer clic en un día se puede pasar ese día a otra persona o intercambiarlo con otro día. No mueven la rotación general y se pueden quitar uno a uno o todos los del año.
 - **Personas, colores y rotación:** los colores de cada persona, de los festivos y del Carnaval se cambian desde la leyenda. En «Personas, colores y rotación» se agregan o quitan personas y se fija el punto de partida (por defecto, como en el Excel: el martes 05/01/2027 lo recibe JUAN, y la semana siguiente ALAN).
 - **Dónde se guarda:** en el navegador (`localStorage`, clave `calendario_turnos`). Para ver lo mismo en otro equipo, se exporta la configuración a `calendario_turnos.json` y se importa allá.
