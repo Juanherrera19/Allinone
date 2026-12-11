@@ -13,6 +13,7 @@
         personas:[{id:'juan', nombre:'JUAN', color:'#5f90f3'}, {id:'alan', nombre:'ALAN', color:'#e44f48'}],
         ancla:{fecha:'2027-01-05', persona:'juan'},
         colores:{festivo:'#f59e0b', carnaval:'#9333ea'},
+        modo:'normal',
         cambios:{},
         acordados:[]
       };
@@ -29,9 +30,14 @@
       const CALT_DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
       const CALT_DIAS_CORTOS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
       const CALT_MS_DIA = 86400000;
+      const CALT_PRIMER_ANIO = 2026;   // el calendario no muestra años anteriores
+      const CALT_JUSTA_DESDE = 2027;   // la opción Justa no toca 2026
+      // Opción Justa: cuánto pesa cada diferencia al elegir en qué semanas se corre la rotación.
+      // Un festivo de diferencia pesa como unos 7 días de turno; cada semana doble se evita salvo que empareje bastante.
+      const CALT_JUSTA_PESOS = {festivo:20, dia:3, carnaval:2, semanaDoble:10, saldoFestivos:1, alternarDobles:1};
 
       let caltConfig = null;
-      let caltAnio = new Date().getFullYear();
+      let caltAnio = Math.max(CALT_PRIMER_ANIO, new Date().getFullYear());
       let caltIntercambio = null;   // día (número) elegido para intercambiar mientras se escoge el otro
       let caltPopDia = null;        // día abierto en la ventana flotante
       const caltCacheAnio = new Map();
@@ -169,11 +175,110 @@
         return n < caltEntrega(t) ? k - 1 : k;
       }
 
-      function caltBase(n){ return caltPersonaSemana(caltSemana(n)); }
+      // Festivos y días de Carnaval solo se cuentan si caen de lunes a viernes.
+      function caltCuenta(n){
+        const dow = caltPartes(n).dow;
+        return dow !== 0 && dow !== 6;
+      }
+
+      /* ---------- Opción Justa ---------- */
+      // La opción Normal es la rotación de siempre. La Justa, desde 2027, hace que en algunas semanas no se entregue
+      // el turno (quien lo tiene sigue una semana más) para que cada año queden parejos los festivos, los días de
+      // Carnaval y los días de turno. Cada año elige como mucho dos de esas semanas, con el reparto más parejo y la
+      // menor cantidad de semanas dobles, y nunca deja dos seguidas. Solo funciona con dos personas.
+      // No mira los cambios puntuales: así un cambio de un día nunca mueve la rotación general.
+
+      let caltJustaPlan = null;
+
+      function caltJustaActiva(){ return caltConfig.modo === 'justa' && caltConfig.personas.length === 2; }
+
+      // 0 o 1 según cuántas veces se ha corrido la rotación hasta la semana k.
+      function caltJustaFaseEn(cortes, k){
+        let fase = 0;
+        for(const c of cortes){ if(c > k) break; fase ^= 1; }
+        return fase;
+      }
+
+      function caltJustaCalcularAnio(plan, y){
+        const pesos = CALT_JUSTA_PESOS;
+        const primera = caltConfig.personas[0].id;
+        const {festivos, carnaval} = caltCalendarioAnio(y);
+        const desde = caltDia(y, 1, 1);
+        const hasta = caltDia(y + 1, 1, 1);
+        const kmin = caltSemana(desde);
+        const kmax = caltSemana(hasta - 1);
+        const W = kmax - kmin + 1;
+        const dias = new Array(W).fill(0), fest = new Array(W).fill(0), carn = new Array(W).fill(0);
+        for(let n = desde; n < hasta; n++){
+          const i = caltSemana(n) - kmin;
+          dias[i]++;
+          if(caltCuenta(n)){
+            if(festivos.has(n)) fest[i]++;
+            if(carnaval.has(n)) carn[i]++;
+          }
+        }
+        // +1 si la semana es de la primera persona y -1 si es de la segunda, con la fase con que llega el año.
+        const fase = caltJustaFaseEn(plan.cortes, kmin);
+        const signo = Array.from({length:W}, (_, i)=>caltPersonaSemana(kmin + i + fase).id === primera ? 1 : -1);
+        const acumular = valores=>{ const p = [0]; valores.forEach((v, i)=>p.push(p[i] + v * signo[i])); return p; };
+        const pDias = acumular(dias), pFest = acumular(fest), pCarn = acumular(carn);
+        const ultimo = plan.cortes.length ? plan.cortes[plan.cortes.length - 1] : -Infinity;
+        let mejor = null;
+        // Invierte las semanas [a, b): la rotación se corre en a y vuelve en b (b = W si se corre una sola vez).
+        const probar = (a, b, cortes)=>{
+          const dDias = pDias[W] - 2 * (pDias[b] - pDias[a]);
+          const dFest = pFest[W] - 2 * (pFest[b] - pFest[a]);
+          const dCarn = pCarn[W] - 2 * (pCarn[b] - pCarn[a]);
+          // Quién hace cada semana doble (+1 la primera persona, -1 la segunda).
+          const dobles = (cortes >= 1 ? -signo[a] : 0) + (cortes === 2 ? signo[b] : 0);
+          const puntaje = pesos.festivo * Math.abs(dFest) + pesos.dia * Math.abs(dDias) + pesos.carnaval * Math.abs(plan.saldoCarnaval + dCarn) +
+            pesos.semanaDoble * cortes + pesos.saldoFestivos * Math.abs(plan.saldoFestivos + dFest) + pesos.alternarDobles * Math.abs(plan.saldoDobles + dobles);
+          if(!mejor || puntaje < mejor.puntaje) mejor = {puntaje, a, b, cortes, dFest, dCarn, dobles};
+        };
+        probar(0, 0, 0);
+        for(let a = 1; a < W; a++){
+          if(kmin + a < ultimo + 2) continue;   // nunca dos semanas dobles seguidas
+          probar(a, W, 1);
+          for(let b = a + 2; b < W; b++) probar(a, b, 2);
+        }
+        if(mejor.cortes >= 1) plan.cortes.push(kmin + mejor.a);
+        if(mejor.cortes === 2) plan.cortes.push(kmin + mejor.b);
+        plan.saldoFestivos += mejor.dFest;
+        plan.saldoCarnaval += mejor.dCarn;
+        plan.saldoDobles += mejor.dobles;
+        plan.hastaSemana = kmax;
+      }
+
+      // Fase de la opción Justa en la semana k. El plan se calcula año por año desde 2027 y se guarda.
+      function caltJustaFase(k){
+        const clave = JSON.stringify([caltConfig.personas.map(p=>p.id), caltConfig.ancla.fecha, caltConfig.ancla.persona]);
+        if(!caltJustaPlan || caltJustaPlan.clave !== clave){
+          caltJustaPlan = {clave, cortes:[], anio:CALT_JUSTA_DESDE, hastaSemana:caltSemana(caltDia(CALT_JUSTA_DESDE, 1, 1)), saldoFestivos:0, saldoCarnaval:0, saldoDobles:0};
+        }
+        const plan = caltJustaPlan;
+        while(plan.hastaSemana < k && plan.anio < 2500) caltJustaCalcularAnio(plan, plan.anio++);
+        return caltJustaFaseEn(plan.cortes, k);
+      }
+
+      // Quién tiene el turno en la semana k según la opción elegida.
+      function caltDueno(k){ return caltPersonaSemana(caltJustaActiva() ? k + caltJustaFase(k) : k); }
+
+      function caltBase(n){ return caltDueno(caltSemana(n)); }
 
       function caltEfectiva(n){ return caltPersona(caltConfig.cambios[caltClave(n)]) || caltBase(n); }
 
-      function caltEsEntrega(n){ return caltEntrega(caltMartesDe(n)) === n; }
+      // Día en que se entrega (o se entregaría) el turno de la semana.
+      function caltDiaEntrega(n){ return caltEntrega(caltMartesDe(n)) === n; }
+
+      // Hay entrega cuando el turno pasa a otra persona.
+      function caltEsEntrega(n){
+        if(!caltDiaEntrega(n)) return false;
+        const k = caltSemana(n);
+        return caltDueno(k - 1).id !== caltDueno(k).id;
+      }
+
+      // Opción Justa: día de entrega en que no se entrega (quien tiene el turno sigue una semana más).
+      function caltSigue(n){ return caltJustaActiva() && caltDiaEntrega(n) && !caltEsEntrega(n); }
 
       /* ---------- Guardado (en este navegador) ---------- */
 
@@ -200,6 +305,7 @@
         const colores = datos.colores || {};
         base.colores.festivo = caltColor(colores.festivo) || base.colores.festivo;
         base.colores.carnaval = caltColor(colores.carnaval) || base.colores.carnaval;
+        base.modo = datos.modo === 'justa' ? 'justa' : 'normal';
         base.cambios = {};
         Object.entries(datos.cambios || {}).forEach(([clave, id])=>{
           if(caltDesdeClave(clave) !== null && base.personas.some(p=>p.id === id)) base.cambios[clave] = id;
@@ -250,7 +356,7 @@
           estilo.id = 'calt-estilos';
           document.head.appendChild(estilo);
         }
-        const raiz = `.calt-inicio,.calt-pop{--calt-festivo:${caltConfig.colores.festivo};--calt-carnaval:${caltConfig.colores.carnaval}}`;
+        const raiz = `.calt-inicio,.calt-pop,.calt-impresion{--calt-festivo:${caltConfig.colores.festivo};--calt-carnaval:${caltConfig.colores.carnaval}}`;
         estilo.textContent = raiz + caltConfig.personas.map(p=>`[data-persona="${p.id}"]{--c:${p.color};--t:${caltTextoSobre(p.color)}}`).join('');
       }
 
@@ -260,20 +366,20 @@
         const hoy = caltHoy();
         const persona = caltEfectiva(hoy);
         const base = caltBase(hoy);
-        let t = caltMartesDe(hoy);
-        let entrega = caltEntrega(t);
-        const hoyEntrega = entrega === hoy;
-        if(entrega <= hoy){ t += 7; entrega = caltEntrega(t); }
+        const kHoy = caltSemana(hoy);
+        // Próxima entrega real (en la opción Justa puede haber una semana en que no se entrega).
+        let entrega = hoy + 1;
+        while(!caltEsEntrega(entrega) && entrega < hoy + 60) entrega++;
         const k = caltSemana(entrega);
-        const recibe = caltPersonaSemana(k);
-        const entrega0 = caltPersonaSemana(k - 1);
+        const t = caltMartesDe(entrega);
         const corrida = entrega !== t ? ` (el ${caltTexto(t)} es ${caltMotivo(t)})` : '';
         document.getElementById('calt-hoy-resumen').innerHTML =
           `<span class="calt-punto" data-persona="${persona.id}" aria-hidden="true"></span>` +
           `<span>Hoy, ${htmlEscape(caltTexto(hoy))}: de turno <strong>${htmlEscape(persona.nombre)}</strong>` +
           (persona.id !== base.id ? ` <span class="muted">(cambio puntual; por rotación le toca a ${htmlEscape(base.nombre)})</span>` : '') +
-          (hoyEntrega ? `. Hoy se entrega el turno: ${htmlEscape(caltPersonaSemana(caltSemana(hoy) - 1).nombre)} → ${htmlEscape(caltBase(hoy).nombre)}` : '') +
-          `. Próxima entrega: <strong>${htmlEscape(caltTexto(entrega))}</strong>${htmlEscape(corrida)}, ${htmlEscape(entrega0.nombre)} → ${htmlEscape(recibe.nombre)}.</span>`;
+          (caltEsEntrega(hoy) ? `. Hoy se entrega el turno: ${htmlEscape(caltDueno(kHoy - 1).nombre)} → ${htmlEscape(caltDueno(kHoy).nombre)}` : '') +
+          (caltSigue(hoy) ? `. Hoy no se entrega: ${htmlEscape(caltDueno(kHoy).nombre)} sigue una semana más (opción Justa)` : '') +
+          `. Próxima entrega: <strong>${htmlEscape(caltTexto(entrega))}</strong>${htmlEscape(corrida)}, ${htmlEscape(caltDueno(k - 1).nombre)} → ${htmlEscape(caltDueno(k).nombre)}.</span>`;
       }
 
       function caltPintarLeyenda(){
@@ -283,6 +389,7 @@
           `<label class="calt-chip" title="Cambiar el color de los festivos"><input type="color" class="calt-color" data-color-tipo="festivo" value="${caltConfig.colores.festivo}" aria-label="Color de los festivos"><span class="calt-marca-muestra festivo" aria-hidden="true"></span>Festivo</label>` +
           `<label class="calt-chip" title="Cambiar el color del Carnaval"><input type="color" class="calt-color" data-color-tipo="carnaval" value="${caltConfig.colores.carnaval}" aria-label="Color del Carnaval de Barranquilla"><span class="calt-marca-muestra carnaval" aria-hidden="true"></span>Carnaval de Barranquilla</label>` +
           '<span class="calt-chip calt-chip-fijo"><span class="calt-ent-muestra" aria-hidden="true">⇄</span>Entrega de turno</span>' +
+          (caltJustaActiva() && caltAnio >= CALT_JUSTA_DESDE ? '<span class="calt-chip calt-chip-fijo"><span class="calt-ent-muestra" aria-hidden="true">↻</span>Sigue otra semana (Justa)</span>' : '') +
           '<span class="calt-chip calt-chip-fijo"><span class="calt-cambio-muestra" aria-hidden="true"></span>Cambio puntual</span>';
         document.getElementById('calt-leyenda').innerHTML = personas + marcas;
       }
@@ -294,29 +401,18 @@
         if(!contenedor) return;
         const y = caltAnio;
         const {festivos, carnaval} = caltCalendarioAnio(y);
-        const datos = new Map(caltConfig.personas.map(p=>[p.id, {dias:0, festivos:[], carnaval:[]}]));
-        const desde = caltDia(y, 1, 1);
-        const hasta = caltDia(y + 1, 1, 1);
-        for(let n = desde; n < hasta; n++){
-          const d = datos.get(caltEfectiva(n).id);
-          d.dias++;
-          if(festivos.has(n)) d.festivos.push(n);
-          if(carnaval.has(n)) d.carnaval.push(n);
-        }
+        const {datos, dias, contados, findeFestivos, contadosCarnaval, sigue} = caltConteoAnio(y);
         const corto = n=>{
           const p = caltPartes(n);
           return `${CALT_DIAS[p.dow].slice(0, 3)} ${p.d} ${CALT_MESES[p.m - 1].slice(0, 3).toLowerCase()}`;
         };
-        const plural = (n, uno, varios)=>`${n} ${n === 1 ? uno : varios}`;
+        const plural = caltPlural;
         // Conserva abiertas las listas que el usuario abrió.
         const abiertas = new Set([...contenedor.querySelectorAll('details[open]')].map(d=>d.dataset.persona));
         document.getElementById('calt-resumen-titulo').textContent = `Resumen de ${y} por persona`;
         // Línea corta que se ve con el resumen plegado.
         const mini = document.getElementById('calt-resumen-mini');
-        if(mini) mini.textContent = caltConfig.personas.map(p=>{
-          const d = datos.get(p.id);
-          return `${p.nombre}: ${plural(d.dias, 'día', 'días')}, ${plural(d.festivos.length, 'festivo', 'festivos')}`;
-        }).join(' · ');
+        if(mini) mini.textContent = caltLineaResumen(datos);
         contenedor.innerHTML = caltConfig.personas.map(p=>{
           const d = datos.get(p.id);
           const items = [
@@ -335,49 +431,91 @@
               : '<div class="muted calt-resumen-nada">No le toca ningún festivo.</div>') +
             '</article>';
         }).join('');
-        const diasFestivos = festivos.size;
         document.getElementById('calt-resumen-total').textContent =
-          `En ${y} hay ${hasta - desde} días, ${plural(diasFestivos, 'festivo', 'festivos')} y ${plural(carnaval.size, 'día', 'días')} de Carnaval (de sábado a martes). Los conteos ya incluyen los cambios puntuales.`;
+          `En ${y} hay ${dias} días, ${plural(contados, 'festivo', 'festivos')} de lunes a viernes y ${plural(contadosCarnaval, 'día', 'días')} de Carnaval de lunes a martes` +
+          (findeFestivos ? ` (${plural(findeFestivos, 'festivo cae', 'festivos caen')} en sábado o domingo y no se ${findeFestivos === 1 ? 'cuenta' : 'cuentan'})` : '') + '. ' +
+          (caltJustaActiva() && y >= CALT_JUSTA_DESDE ? `Opción Justa: ${sigue ? `${plural(sigue, 'semana', 'semanas')} sin entrega (↻) para emparejar el año` : 'este año no hace falta correr la rotación'}. ` : '') +
+          'Los conteos ya incluyen los cambios puntuales.';
+      }
+
+      // Conteo de un año por persona (con los cambios puntuales). Festivos y Carnaval solo de lunes a viernes.
+      function caltConteoAnio(y){
+        const {festivos, carnaval} = caltCalendarioAnio(y);
+        const datos = new Map(caltConfig.personas.map(p=>[p.id, {dias:0, festivos:[], carnaval:[]}]));
+        const desde = caltDia(y, 1, 1);
+        const hasta = caltDia(y + 1, 1, 1);
+        let contados = 0, findeFestivos = 0, contadosCarnaval = 0, sigue = 0;
+        for(let n = desde; n < hasta; n++){
+          const d = datos.get(caltEfectiva(n).id);
+          d.dias++;
+          if(caltSigue(n)) sigue++;
+          if(festivos.has(n)){
+            if(caltCuenta(n)){ d.festivos.push(n); contados++; }
+            else findeFestivos++;
+          }
+          if(carnaval.has(n) && caltCuenta(n)){ d.carnaval.push(n); contadosCarnaval++; }
+        }
+        return {datos, dias:hasta - desde, contados, findeFestivos, contadosCarnaval, sigue};
+      }
+
+      function caltPlural(n, uno, varios){ return `${n} ${n === 1 ? uno : varios}`; }
+
+      function caltLineaResumen(datos){
+        return caltConfig.personas.map(p=>{
+          const d = datos.get(p.id);
+          return `${p.nombre}: ${caltPlural(d.dias, 'día', 'días')}, ${caltPlural(d.festivos.length, 'festivo', 'festivos')}`;
+        }).join(' · ');
+      }
+
+      // HTML de un mes. En pantalla cada día es un botón; en el PDF (interactivo = false) es un bloque fijo.
+      function caltHtmlMes(y, m, interactivo){
+        const hoy = caltHoy();
+        const {festivos, carnaval} = caltCalendarioAnio(y);
+        const primero = caltDia(y, m, 1);
+        const total = caltDia(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 1) - primero;
+        let celdas = CALT_DIAS_CORTOS.map(d=>`<div class="calt-dsem" aria-hidden="true">${d}</div>`).join('') + '<div class="calt-vacio"></div>'.repeat((caltPartes(primero).dow + 6) % 7);
+        const notas = [];
+        for(let n = primero; n < primero + total; n++){
+          const persona = caltEfectiva(n);
+          const base = caltBase(n);
+          const festivo = festivos.get(n);
+          const fiesta = carnaval.get(n);
+          const entrega = caltEsEntrega(n);
+          const sigue = caltSigue(n);
+          const cambio = persona.id !== base.id;
+          const k = caltSemana(n);
+          const dia = caltPartes(n);
+          const clases = (festivo ? ' festivo' : '') + (fiesta ? ' carnaval' : '') + (entrega ? ' entrega' : '') + (sigue ? ' sigue' : '') + (cambio ? ' cambio' : '') +
+            (interactivo && n === hoy ? ' hoy' : '') + (interactivo && n === caltIntercambio ? ' origen' : '');
+          const marca = entrega ? '<span class="calt-ent" aria-hidden="true">⇄</span>' : sigue ? '<span class="calt-ent" aria-hidden="true">↻</span>' : '';
+          if(interactivo){
+            const partes = [caltTexto(n, true), `De turno: ${persona.nombre}` + (cambio ? ` (cambio puntual; por rotación: ${base.nombre})` : '')];
+            if(festivo) partes.push(`Festivo: ${festivo.nombre}` + (caltCuenta(n) ? '' : ' (cae en fin de semana: no se cuenta)'));
+            if(fiesta) partes.push(`${fiesta} (Barranquilla)`);
+            if(entrega) partes.push(`Entrega de turno: ${caltDueno(k - 1).nombre} → ${caltDueno(k).nombre}`);
+            if(sigue) partes.push(`No se entrega: ${caltDueno(k).nombre} sigue una semana más (opción Justa)`);
+            const titulo = htmlEscape(partes.join(' · '));
+            celdas += `<button type="button" class="calt-dia${clases}" data-dia="${n}" data-persona="${persona.id}" title="${titulo}" aria-label="${titulo}"><span class="calt-num">${dia.d}</span>${marca}</button>`;
+          }else{
+            celdas += `<div class="calt-dia${clases}" data-persona="${persona.id}"><span class="calt-num">${dia.d}</span>${marca}</div>`;
+          }
+          if(festivo) notas.push(`<li><span class="calt-marca-muestra festivo" aria-hidden="true"></span><span><strong>${dia.d}</strong> · ${htmlEscape(festivo.nombre)}${festivo.original !== null ? ` <span class="muted">(del ${caltPartes(festivo.original).d})</span>` : ''}${caltCuenta(n) ? '' : ' <span class="muted">(fin de semana, no se cuenta)</span>'}</span></li>`);
+          if(entrega && dia.dow !== 2){
+            const t = caltMartesDe(n);
+            notas.push(`<li><span class="calt-ent-muestra" aria-hidden="true">⇄</span><span><strong>${dia.d}</strong> · entrega el ${CALT_DIAS[dia.dow]}: el martes ${caltPartes(t).d} es ${htmlEscape(caltMotivo(t))}</span></li>`);
+          }
+          if(sigue) notas.push(`<li><span class="calt-ent-muestra" aria-hidden="true">↻</span><span><strong>${dia.d}</strong> · no se entrega: ${htmlEscape(caltDueno(k).nombre)} sigue una semana más (opción Justa)</span></li>`);
+        }
+        const diasCarnaval = [...carnaval.keys()].filter(n=>caltPartes(n).m === m);
+        if(diasCarnaval.length) notas.push(`<li><span class="calt-marca-muestra carnaval" aria-hidden="true"></span><span><strong>${diasCarnaval.map(n=>caltPartes(n).d).join(', ')}</strong> · Carnaval de Barranquilla</span></li>`);
+        notas.sort((a, b)=>Number((/<strong>(\d+)/.exec(a) || [0, 0])[1]) - Number((/<strong>(\d+)/.exec(b) || [0, 0])[1]));
+        const actual = interactivo && caltPartes(hoy).y === y && caltPartes(hoy).m === m;
+        return `<section class="calt-mes${actual ? ' actual' : ''}" aria-label="${CALT_MESES[m - 1]} ${y}"><h3>${CALT_MESES[m - 1]}</h3><div class="calt-grid">${celdas}</div>${notas.length ? `<ul class="calt-notas">${notas.join('')}</ul>` : ''}</section>`;
       }
 
       function caltPintarMeses(){
-        const y = caltAnio;
-        const hoy = caltHoy();
-        const {festivos, carnaval} = caltCalendarioAnio(y);
         let html = '';
-        for(let m = 1; m <= 12; m++){
-          const primero = caltDia(y, m, 1);
-          const total = caltDia(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 1) - primero;
-          let celdas = CALT_DIAS_CORTOS.map(d=>`<div class="calt-dsem" aria-hidden="true">${d}</div>`).join('') + '<div class="calt-vacio"></div>'.repeat((caltPartes(primero).dow + 6) % 7);
-          const notas = [];
-          for(let n = primero; n < primero + total; n++){
-            const persona = caltEfectiva(n);
-            const base = caltBase(n);
-            const festivo = festivos.get(n);
-            const fiesta = carnaval.get(n);
-            const entrega = caltEsEntrega(n);
-            const cambio = persona.id !== base.id;
-            const clases = (festivo ? ' festivo' : '') + (fiesta ? ' carnaval' : '') + (entrega ? ' entrega' : '') + (cambio ? ' cambio' : '') + (n === hoy ? ' hoy' : '') + (n === caltIntercambio ? ' origen' : '');
-            const partes = [caltTexto(n, true), `De turno: ${persona.nombre}` + (cambio ? ` (cambio puntual; por rotación: ${base.nombre})` : '')];
-            if(festivo) partes.push(`Festivo: ${festivo.nombre}`);
-            if(fiesta) partes.push(`${fiesta} (Barranquilla)`);
-            if(entrega){
-              const k = caltSemana(n);
-              partes.push(`Entrega de turno: ${caltPersonaSemana(k - 1).nombre} → ${caltPersonaSemana(k).nombre}`);
-            }
-            const titulo = partes.join(' · ');
-            celdas += `<button type="button" class="calt-dia${clases}" data-dia="${n}" data-persona="${persona.id}" title="${htmlEscape(titulo)}" aria-label="${htmlEscape(titulo)}"><span class="calt-num">${caltPartes(n).d}</span>${entrega ? '<span class="calt-ent" aria-hidden="true">⇄</span>' : ''}</button>`;
-            if(festivo) notas.push(`<li><span class="calt-marca-muestra festivo" aria-hidden="true"></span><span><strong>${caltPartes(n).d}</strong> · ${htmlEscape(festivo.nombre)}${festivo.original !== null ? ` <span class="muted">(del ${caltPartes(festivo.original).d})</span>` : ''}</span></li>`);
-            if(entrega && caltPartes(n).dow !== 2){
-              const t = caltMartesDe(n);
-              notas.push(`<li><span class="calt-ent-muestra" aria-hidden="true">⇄</span><span><strong>${caltPartes(n).d}</strong> · entrega el ${CALT_DIAS[caltPartes(n).dow]}: el martes ${caltPartes(t).d} es ${htmlEscape(caltMotivo(t))}</span></li>`);
-            }
-          }
-          const diasCarnaval = [...carnaval.keys()].filter(n=>caltPartes(n).m === m);
-          if(diasCarnaval.length) notas.push(`<li><span class="calt-marca-muestra carnaval" aria-hidden="true"></span><span><strong>${diasCarnaval.map(n=>caltPartes(n).d).join(', ')}</strong> · Carnaval de Barranquilla</span></li>`);
-          notas.sort((a, b)=>Number((/<strong>(\d+)/.exec(a) || [0, 0])[1]) - Number((/<strong>(\d+)/.exec(b) || [0, 0])[1]));
-          html += `<section class="calt-mes${caltPartes(hoy).y === y && caltPartes(hoy).m === m ? ' actual' : ''}" aria-label="${CALT_MESES[m - 1]} ${y}"><h3>${CALT_MESES[m - 1]}</h3><div class="calt-grid">${celdas}</div>${notas.length ? `<ul class="calt-notas">${notas.join('')}</ul>` : ''}</section>`;
-        }
+        for(let m = 1; m <= 12; m++) html += caltHtmlMes(caltAnio, m, true);
         document.getElementById('calt-meses').innerHTML = html;
         document.getElementById('calt-meses').classList.toggle('eligiendo', caltIntercambio !== null);
       }
@@ -389,7 +527,7 @@
         const otros = lista.length - delAnio.length;
         document.getElementById('calt-num-cambios').textContent = `${delAnio.length} en ${caltAnio}`;
         document.getElementById('calt-cambios').innerHTML = (delAnio.length
-          ? '<ul class="calt-lista-cambios">' + delAnio.map(c=>`<li><span class="calt-punto" data-persona="${c.persona.id}" aria-hidden="true"></span><span>${htmlEscape(caltTexto(c.n))}: ${htmlEscape(caltBase(c.n).nombre)} → <strong>${htmlEscape(c.persona.nombre)}</strong></span><button type="button" class="calt-quitar" data-quitar-cambio="${c.clave}" aria-label="Quitar el cambio del ${htmlEscape(caltTexto(c.n))}">Quitar</button></li>`).join('') + '</ul>' +
+          ? '<ul class="calt-lista-cambios">' + delAnio.map(c=>`<li><span class="calt-punto" data-persona="${c.persona.id}" aria-hidden="true"></span><span>${htmlEscape(caltTexto(c.n))}: ${caltBase(c.n).id === c.persona.id ? `<strong>${htmlEscape(c.persona.nombre)}</strong> <span class="muted">(con esta opción ya le toca por la rotación)</span>` : `${htmlEscape(caltBase(c.n).nombre)} → <strong>${htmlEscape(c.persona.nombre)}</strong>`}</span><button type="button" class="calt-quitar" data-quitar-cambio="${c.clave}" aria-label="Quitar el cambio del ${htmlEscape(caltTexto(c.n))}">Quitar</button></li>`).join('') + '</ul>' +
             `<button type="button" class="btn calt-boton-suave" id="calt-quitar-todos">Quitar los ${delAnio.length} cambios de ${caltAnio}</button>`
           : `<p class="muted calt-sin-cambios">En ${caltAnio} todo sigue la rotación general.</p>`) +
           (otros ? `<p class="muted calt-sin-cambios">Hay ${otros} ${otros === 1 ? 'cambio' : 'cambios'} en otros años.</p>` : '');
@@ -414,9 +552,85 @@
         modo.innerHTML = `<span>Intercambio: elige en el calendario el día que quieres cambiar con el <strong>${htmlEscape(caltTexto(caltIntercambio, true))}</strong> (${htmlEscape(p.nombre)}).${aviso ? ` <strong class="calt-modo-aviso">${htmlEscape(aviso)}</strong>` : ''}</span><button type="button" class="btn calt-boton-suave" id="calt-cancelar-intercambio">Cancelar</button>`;
       }
 
+      // Selector Normal / Justa. La Justa solo funciona con dos personas.
+      function caltPintarOpcion(){
+        const dos = caltConfig.personas.length === 2;
+        const modo = caltJustaActiva() ? 'justa' : 'normal';
+        document.querySelectorAll('.calt-opcion-btn').forEach(boton=>{
+          const activo = boton.dataset.modo === modo;
+          boton.classList.toggle('activo', activo);
+          boton.setAttribute('aria-checked', String(activo));
+          if(boton.dataset.modo === 'justa'){
+            boton.disabled = !dos;
+            if(!boton.dataset.tituloBase) boton.dataset.tituloBase = boton.title;
+            boton.title = dos ? boton.dataset.tituloBase : 'La opción Justa funciona solo con dos personas en la rotación.';
+          }
+        });
+      }
+
+      /* ---------- PDF (impresión de 3 meses por hoja) ---------- */
+
+      function caltExportarPdf(){
+        const y = caltAnio;
+        let hoja = document.getElementById('calt-impresion');
+        if(!hoja){
+          hoja = document.createElement('div');
+          hoja.id = 'calt-impresion';
+          hoja.className = 'calt-impresion';
+          document.body.appendChild(hoja);
+        }
+        const {datos, contados, contadosCarnaval} = caltConteoAnio(y);
+        const opcion = caltJustaActiva() ? 'Opción Justa' : 'Opción Normal';
+        const resumen = caltConfig.personas.map(p=>{
+          const d = datos.get(p.id);
+          return `<span class="calt-hoja-persona" data-persona="${p.id}"><span class="calt-punto" aria-hidden="true"></span><strong>${htmlEscape(p.nombre)}</strong> ${caltPlural(d.dias, 'día', 'días')} · ${caltPlural(d.festivos.length, 'festivo', 'festivos')} · ${caltPlural(d.carnaval.length, 'día', 'días')} de Carnaval</span>`;
+        }).join('');
+        const leyenda =
+          '<span><span class="calt-marca-muestra festivo" aria-hidden="true"></span>Festivo</span>' +
+          '<span><span class="calt-marca-muestra carnaval" aria-hidden="true"></span>Carnaval de Barranquilla</span>' +
+          '<span><span class="calt-ent-muestra" aria-hidden="true">⇄</span>Entrega de turno</span>' +
+          (caltJustaActiva() && y >= CALT_JUSTA_DESDE ? '<span><span class="calt-ent-muestra" aria-hidden="true">↻</span>Sigue otra semana (Justa)</span>' : '') +
+          '<span><span class="calt-cambio-muestra" aria-hidden="true"></span>Cambio puntual</span>';
+        const trimestres = [[1, 'enero a marzo'], [4, 'abril a junio'], [7, 'julio a septiembre'], [10, 'octubre a diciembre']];
+        const generado = new Date().toLocaleDateString('es-CO', {day:'numeric', month:'long', year:'numeric'});
+        hoja.innerHTML = trimestres.map(([desde, nombre], i)=>
+          '<section class="calt-hoja">' +
+          `<div class="calt-hoja-cab"><div><h1>Calendario de turnos ${y}</h1><div class="calt-hoja-sub">${nombre[0].toUpperCase() + nombre.slice(1)} · ${opcion} · hoja ${i + 1} de 4</div></div>` +
+          `<div class="calt-hoja-resumen"><div class="calt-hoja-resumen-titulo">Resumen de ${y}: ${caltPlural(contados, 'festivo', 'festivos')} de lunes a viernes y ${caltPlural(contadosCarnaval, 'día', 'días')} de Carnaval</div>${resumen}</div></div>` +
+          `<div class="calt-hoja-leyenda">${leyenda}</div>` +
+          `<div class="calt-hoja-meses">${[0, 1, 2].map(j=>caltHtmlMes(y, desde + j, false)).join('')}</div>` +
+          `<div class="calt-hoja-pie">All-in-One · generado el ${htmlEscape(generado)}</div>` +
+          '</section>').join('');
+        // Hoja horizontal solo mientras se imprime el calendario; el título sugiere el nombre del PDF.
+        const pagina = document.createElement('style');
+        pagina.id = 'calt-pagina';
+        pagina.textContent = '@page{size:A4 landscape;margin:8mm}';
+        document.head.appendChild(pagina);
+        const titulo = document.title;
+        document.title = `Calendario de turnos ${y}`;
+        document.body.classList.add('calt-imprimiendo');
+        let listo = false;
+        const terminar = ()=>{
+          if(listo) return;
+          listo = true;
+          document.body.classList.remove('calt-imprimiendo');
+          document.title = titulo;
+          pagina.remove();
+          window.removeEventListener('afterprint', terminar);
+        };
+        window.addEventListener('afterprint', terminar);
+        window.print();
+        setTimeout(terminar, 1000);   // por si el navegador no avisa al cerrar la ventana de impresión
+      }
+
       // Todo menos la lista de personas (para no perder lo que se está escribiendo en ella).
       function caltPintar(){
+        caltAnio = Math.max(CALT_PRIMER_ANIO, caltAnio);
         document.getElementById('calt-anio-texto').textContent = caltAnio;
+        const anterior = document.getElementById('calt-anterior');
+        anterior.disabled = caltAnio <= CALT_PRIMER_ANIO;
+        anterior.title = anterior.disabled ? `El calendario empieza en ${CALT_PRIMER_ANIO}` : '';
+        caltPintarOpcion();
         caltPintarColores();
         caltPintarHoy();
         caltPintarLeyenda();
@@ -443,12 +657,16 @@
         const fiesta = caltCarnaval(n);
         const cambio = persona.id !== base.id;
         let entrega = '';
+        const k = caltSemana(n);
         if(caltEsEntrega(n)){
-          const k = caltSemana(n);
           const t = caltMartesDe(n);
-          entrega = `<div class="calt-pop-linea"><span class="calt-ent-muestra" aria-hidden="true">⇄</span><span>Entrega de turno: ${htmlEscape(caltPersonaSemana(k - 1).nombre)} → <strong>${htmlEscape(caltPersonaSemana(k).nombre)}</strong>${t !== n ? ` (el martes ${caltPartes(t).d} es ${htmlEscape(caltMotivo(t))})` : ''}</span></div>`;
+          entrega = `<div class="calt-pop-linea"><span class="calt-ent-muestra" aria-hidden="true">⇄</span><span>Entrega de turno: ${htmlEscape(caltDueno(k - 1).nombre)} → <strong>${htmlEscape(caltDueno(k).nombre)}</strong>${t !== n ? ` (el martes ${caltPartes(t).d} es ${htmlEscape(caltMotivo(t))})` : ''}</span></div>`;
+        }else if(caltSigue(n)){
+          entrega = `<div class="calt-pop-linea"><span class="calt-ent-muestra" aria-hidden="true">↻</span><span>No se entrega el turno: <strong>${htmlEscape(caltDueno(k).nombre)}</strong> sigue una semana más (opción Justa, para emparejar el año).</span></div>`;
         }else if(caltPartes(n).dow === 2){
-          entrega = `<div class="calt-pop-linea muted">Este martes no se entrega el turno: es ${htmlEscape(caltMotivo(n))}. Se entrega el ${htmlEscape(caltTexto(caltEntrega(n)))}.</div>`;
+          const dia = caltEntrega(n);
+          entrega = `<div class="calt-pop-linea muted">Este martes no se entrega el turno: es ${htmlEscape(caltMotivo(n))}. ` +
+            (caltSigue(dia) ? `Esa semana tampoco hay entrega: ${htmlEscape(caltDueno(caltSemana(dia)).nombre)} sigue una semana más (opción Justa).` : `Se entrega el ${htmlEscape(caltTexto(dia))}.`) + '</div>';
         }
         pop.innerHTML =
           `<div class="calt-pop-titulo">${htmlEscape(caltTexto(n, true))}</div>` +
@@ -548,10 +766,26 @@
         }).observe(raiz, {attributes:true, attributeFilter:['hidden']});
         flotante.hidden = raiz.hidden;
 
-        document.getElementById('calt-anterior').addEventListener('click', ()=>{ caltAnio--; caltCerrarDia(); caltPintar(); });
+        document.getElementById('calt-anterior').addEventListener('click', ()=>{
+          if(caltAnio <= CALT_PRIMER_ANIO) return;
+          caltAnio--;
+          caltCerrarDia();
+          caltPintar();
+        });
         document.getElementById('calt-siguiente').addEventListener('click', ()=>{ caltAnio++; caltCerrarDia(); caltPintar(); });
+        document.querySelectorAll('.calt-opcion-btn').forEach(boton=>boton.addEventListener('click', ()=>{
+          if(boton.disabled || caltConfig.modo === boton.dataset.modo) return;
+          caltConfig.modo = boton.dataset.modo;
+          caltGuardar();
+          caltCerrarDia();
+          caltPintar();
+          flash(document.getElementById('calt-estado'), caltConfig.modo === 'justa'
+            ? 'Opción Justa: desde 2027 algunas semanas no se entrega el turno (↻) para emparejar cada año. 2026 no cambia.'
+            : 'Opción Normal: cada martes el turno pasa a la otra persona.', 'ok');
+        }));
+        document.getElementById('calt-pdf').addEventListener('click', ()=>{ caltCerrarDia(); caltExportarPdf(); });
         document.getElementById('calt-ir-hoy').addEventListener('click', ()=>{
-          caltAnio = caltPartes(caltHoy()).y;
+          caltAnio = Math.max(CALT_PRIMER_ANIO, caltPartes(caltHoy()).y);
           caltCerrarDia();
           caltPintar();
           const celda = document.querySelector('#calt-meses .calt-dia.hoy');

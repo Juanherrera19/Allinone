@@ -12,7 +12,7 @@
 
     <link rel="stylesheet" href="css/portal.css">
     <link rel="stylesheet" href="css/segas-cantidades.css">
-    <link rel="stylesheet" href="css/calendario-turnos.css?v=2026121104">
+    <link rel="stylesheet" href="css/calendario-turnos.css?v=2026121105">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -194,11 +194,18 @@
           <div class="card calt-cabecera">
             <div class="calt-titulo-fila">
               <h2 class="calt-titulo">Calendario de turnos</h2>
-              <div class="calt-anio" role="group" aria-label="Año del calendario">
-                <button type="button" class="calt-flecha" id="calt-anterior" aria-label="Año anterior">‹</button>
-                <strong id="calt-anio-texto" aria-live="polite"></strong>
-                <button type="button" class="calt-flecha" id="calt-siguiente" aria-label="Año siguiente">›</button>
-                <button type="button" class="btn calt-boton-suave" id="calt-ir-hoy">Hoy</button>
+              <div class="calt-controles">
+                <div class="calt-opcion" role="radiogroup" aria-label="Forma de repartir los turnos">
+                  <button type="button" role="radio" class="calt-opcion-btn" data-modo="normal" title="Rotación de siempre: cada martes el turno pasa a la otra persona.">Normal</button>
+                  <button type="button" role="radio" class="calt-opcion-btn" data-modo="justa" title="Desde 2027, algunas semanas no se entrega el turno (quien lo tiene sigue una semana más) para que cada año queden parejos los días de turno y los festivos. 2026 no cambia.">Justa</button>
+                </div>
+                <div class="calt-anio" role="group" aria-label="Año del calendario">
+                  <button type="button" class="calt-flecha" id="calt-anterior" aria-label="Año anterior">‹</button>
+                  <strong id="calt-anio-texto" aria-live="polite"></strong>
+                  <button type="button" class="calt-flecha" id="calt-siguiente" aria-label="Año siguiente">›</button>
+                  <button type="button" class="btn calt-boton-suave" id="calt-ir-hoy">Hoy</button>
+                </div>
+                <button type="button" class="btn calt-boton-suave" id="calt-pdf" title="Abre la ventana de impresión con el año en 4 hojas (3 meses por hoja). Elige «Guardar como PDF».">Exportar PDF</button>
               </div>
             </div>
             <div class="calt-hoy" id="calt-hoy-resumen"></div>
@@ -2490,7 +2497,7 @@
     <script src="js/correo-cuenta-balance.js"></script>
     <script src="js/multiprecio.js"></script>
     <script src="js/segas-cantidades.js"></script>
-    <script src="js/calendario-turnos.js?v=2026121104"></script>
+    <script src="js/calendario-turnos.js?v=2026121105"></script>
 
   </body>
 

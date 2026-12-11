@@ -11,7 +11,16 @@
 .calt-anio{display:flex;align-items:center;gap:8px}
 .calt-anio strong{min-width:54px;text-align:center;font-size:20px;color:var(--accent);font-variant-numeric:tabular-nums}
 .calt-flecha{width:34px;height:34px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:var(--accent);font-size:20px;line-height:1;cursor:pointer}
-.calt-flecha:hover{background:#f1f5f9}
+.calt-flecha:hover:not(:disabled){background:#f1f5f9}
+.calt-flecha:disabled{opacity:.35;cursor:not-allowed}
+.calt-controles{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+/* Selector Normal / Justa */
+.calt-opcion{display:inline-flex;padding:3px;border-radius:10px;background:#f1f5f9;border:1px solid #e2e8f0}
+.calt-opcion-btn{padding:6px 14px;border:none;border-radius:7px;background:transparent;color:#475569;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.calt-opcion-btn:hover:not(:disabled){color:var(--accent)}
+.calt-opcion-btn.activo{background:#fff;color:var(--accent);box-shadow:0 1px 3px rgba(11,35,64,.18)}
+.calt-opcion-btn:disabled{opacity:.45;cursor:not-allowed}
+.calt-opcion-btn:focus-visible{outline:2px solid #3b82f6;outline-offset:1px}
 .calt-boton-suave{background:#fff;color:var(--accent);border:1px solid #cbd5e1;box-shadow:none}
 .calt-boton-suave:hover:not(:disabled){background:#f1f5f9;filter:none}
 .calt-hoy{display:flex;align-items:flex-start;gap:10px;margin-top:14px;padding:10px 12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;font-size:14px;line-height:1.5}
@@ -137,4 +146,35 @@ nav button.nav-calendario.active .nav-icon-calendario{color:#fda4af}
   .calt-meses{grid-template-columns:1fr}
   .calt-dia{height:40px;font-size:14px}
   .calt-paneles{grid-template-columns:1fr}
+}
+
+/* PDF: el año en 4 hojas de 3 meses. Se arma en js/calendario-turnos.js y solo se ve al imprimir. */
+.calt-impresion{display:none;color:#0b2340;font-family:Inter,Segoe UI,Arial,sans-serif}
+.calt-hoja{box-sizing:border-box;display:flex;flex-direction:column;gap:3mm}
+.calt-hoja-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm}
+.calt-hoja-cab h1{margin:0;font-size:18pt;color:#0b2340}
+.calt-hoja-sub{margin-top:1mm;font-size:10pt;color:#475569}
+.calt-hoja-resumen{display:flex;flex-direction:column;align-items:flex-end;gap:1mm;font-size:9pt}
+.calt-hoja-resumen-titulo{color:#475569}
+.calt-hoja-persona{display:inline-flex;align-items:center;gap:2mm}
+.calt-hoja-persona .calt-punto{margin-top:0}
+.calt-hoja-leyenda{display:flex;flex-wrap:wrap;gap:2mm 6mm;font-size:9pt;color:#334155}
+.calt-hoja-leyenda > span{display:inline-flex;align-items:center;gap:1.5mm}
+.calt-hoja-meses{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;align-items:start}
+.calt-impresion .calt-mes{padding:3mm;border-radius:3mm;border:.3mm solid #cbd5e1;box-shadow:none;break-inside:avoid}
+.calt-impresion .calt-mes h3{margin:0 0 2mm;font-size:13pt}
+.calt-impresion .calt-grid{gap:1mm}
+.calt-impresion .calt-dsem{font-size:8pt}
+.calt-impresion .calt-dia{height:10mm;border-radius:1.5mm;font-size:10.5pt;cursor:default;transition:none}
+.calt-impresion .calt-dia:hover{transform:none;box-shadow:none}
+.calt-impresion .calt-ent{font-size:7pt}
+.calt-impresion .calt-notas{margin-top:2mm;padding-top:1.5mm;font-size:8pt}
+.calt-hoja-pie{font-size:8pt;color:#64748b;text-align:right}
+@media print{
+  body.calt-imprimiendo{margin:0;background:#fff}
+  body.calt-imprimiendo > *:not(.calt-impresion){display:none !important}
+  body.calt-imprimiendo .calt-impresion{display:block}
+  .calt-impresion{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .calt-hoja{break-after:page;page-break-after:always}
+  .calt-hoja:last-child{break-after:auto;page-break-after:auto}
 }
