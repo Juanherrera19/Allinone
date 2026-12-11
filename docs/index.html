@@ -12,7 +12,7 @@
 
     <link rel="stylesheet" href="css/portal.css">
     <link rel="stylesheet" href="css/segas-cantidades.css">
-    <link rel="stylesheet" href="css/calendario-turnos.css">
+    <link rel="stylesheet" href="css/calendario-turnos.css?v=2026121104">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -193,10 +193,7 @@
         <div id="empty-state" class="empty-state calt-inicio">
           <div class="card calt-cabecera">
             <div class="calt-titulo-fila">
-              <div>
-                <h2 class="calt-titulo">Calendario de turnos</h2>
-                <div class="muted">Para operar, elige una herramienta en el menú lateral. Para volver aquí, usa «Calendario de turnos», arriba de todo en el menú, o haz clic en «All-in-One».</div>
-              </div>
+              <h2 class="calt-titulo">Calendario de turnos</h2>
               <div class="calt-anio" role="group" aria-label="Año del calendario">
                 <button type="button" class="calt-flecha" id="calt-anterior" aria-label="Año anterior">‹</button>
                 <strong id="calt-anio-texto" aria-live="polite"></strong>
@@ -205,22 +202,12 @@
               </div>
             </div>
             <div class="calt-hoy" id="calt-hoy-resumen"></div>
-            <div class="calt-leyenda" id="calt-leyenda"></div>
-            <section class="calt-resumen" aria-labelledby="calt-resumen-titulo">
-              <h3 class="calt-resumen-titulo" id="calt-resumen-titulo"></h3>
+            <details class="calt-resumen" id="calt-resumen" open>
+              <summary><span class="calt-resumen-titulo" id="calt-resumen-titulo"></span><span class="calt-resumen-mini" id="calt-resumen-mini"></span></summary>
               <div class="calt-resumen-personas" id="calt-resumen-personas"></div>
               <div class="muted calt-resumen-total" id="calt-resumen-total"></div>
-            </section>
-            <details class="calt-reglas">
-              <summary>¿Cómo se arma el calendario?</summary>
-              <ul>
-                <li>El turno se entrega cada <strong>martes</strong> y pasa a la siguiente persona de la rotación.</li>
-                <li>Si el martes es festivo, o es martes de Carnaval de Barranquilla, el turno se entrega el <strong>miércoles</strong> (el siguiente día hábil) y el martes sigue con quien venía.</li>
-                <li>Los festivos de Colombia se calculan solos para cualquier año: Ley Emiliani (Ley 51 de 1983), Semana Santa según la Pascua y la Virgen de Chiquinquirá (Ley 2578 de 2026, desde 2026). El Carnaval va de sábado a martes antes del Miércoles de Ceniza.</li>
-                <li>Haz clic en un día para pasarlo a otra persona o intercambiarlo con otro día. Son cambios puntuales: la rotación general no se mueve.</li>
-                <li>Haz clic en las muestras de color de la leyenda para cambiar los colores.</li>
-              </ul>
             </details>
+            <div class="calt-leyenda" id="calt-leyenda"></div>
             <div class="calt-modo" id="calt-modo" role="status" hidden></div>
             <div class="share-hint" id="calt-estado" role="status"></div>
           </div>
@@ -2503,7 +2490,7 @@
     <script src="js/correo-cuenta-balance.js"></script>
     <script src="js/multiprecio.js"></script>
     <script src="js/segas-cantidades.js"></script>
-    <script src="js/calendario-turnos.js"></script>
+    <script src="js/calendario-turnos.js?v=2026121104"></script>
 
   </body>
 

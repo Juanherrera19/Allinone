@@ -13,8 +13,17 @@
         personas:[{id:'juan', nombre:'JUAN', color:'#5f90f3'}, {id:'alan', nombre:'ALAN', color:'#e44f48'}],
         ancla:{fecha:'2027-01-05', persona:'juan'},
         colores:{festivo:'#f59e0b', carnaval:'#9333ea'},
-        cambios:{}
+        cambios:{},
+        acordados:[]
       };
+
+      // Cambios puntuales acordados por el equipo, iguales para todos. Se agregan una sola vez en cada navegador
+      // (y al importar un archivo que no los tenga). Si después se quitan desde la lista, no vuelven a aparecer.
+      // Para agregar otro acuerdo, crea una entrada nueva con otro id; no cambies el id de las que ya existen.
+      const CALT_CAMBIOS_ACORDADOS = [
+        // Solo para 2027: ALAN cubre el puente de San José (sábado 20, domingo 21 y lunes festivo 22 de marzo).
+        {id:'2027-03-puente-san-jose-alan', cambios:{'2027-03-20':'alan', '2027-03-21':'alan', '2027-03-22':'alan'}}
+      ];
 
       const CALT_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
       const CALT_DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -175,7 +184,7 @@
       // Deja cualquier configuración (guardada o importada) en un formato válido.
       function caltNormalizar(datos){
         const base = JSON.parse(JSON.stringify(CALT_DEFECTO));
-        if(!datos || typeof datos !== 'object') return base;
+        if(!datos || typeof datos !== 'object') datos = {};
         const ids = new Set();
         const personas = (Array.isArray(datos.personas) ? datos.personas : []).filter(p=>p && String(p.nombre || '').trim()).map((p, i)=>{
           let id = String(p.id || 'p' + i).replace(/[^\w-]/g, '') || 'p' + i;
@@ -195,6 +204,16 @@
         Object.entries(datos.cambios || {}).forEach(([clave, id])=>{
           if(caltDesdeClave(clave) !== null && base.personas.some(p=>p.id === id)) base.cambios[clave] = id;
         });
+        // Agrega los cambios acordados que este navegador todavía no tenga (sin pisar un cambio del mismo día).
+        const aplicados = new Set((Array.isArray(datos.acordados) ? datos.acordados : []).map(String));
+        CALT_CAMBIOS_ACORDADOS.forEach(acuerdo=>{
+          if(aplicados.has(acuerdo.id)) return;
+          Object.entries(acuerdo.cambios).forEach(([clave, id])=>{
+            if(!(clave in base.cambios) && base.personas.some(p=>p.id === id)) base.cambios[clave] = id;
+          });
+          aplicados.add(acuerdo.id);
+        });
+        base.acordados = [...aplicados];
         return base;
       }
 
@@ -271,6 +290,8 @@
       // Resumen del año por persona: días de turno, festivos y días de Carnaval que le tocan
       // (con los cambios puntuales ya aplicados).
       function caltPintarResumen(){
+        const contenedor = document.getElementById('calt-resumen-personas');
+        if(!contenedor) return;
         const y = caltAnio;
         const {festivos, carnaval} = caltCalendarioAnio(y);
         const datos = new Map(caltConfig.personas.map(p=>[p.id, {dias:0, festivos:[], carnaval:[]}]));
@@ -287,10 +308,15 @@
           return `${CALT_DIAS[p.dow].slice(0, 3)} ${p.d} ${CALT_MESES[p.m - 1].slice(0, 3).toLowerCase()}`;
         };
         const plural = (n, uno, varios)=>`${n} ${n === 1 ? uno : varios}`;
-        const contenedor = document.getElementById('calt-resumen-personas');
         // Conserva abiertas las listas que el usuario abrió.
         const abiertas = new Set([...contenedor.querySelectorAll('details[open]')].map(d=>d.dataset.persona));
         document.getElementById('calt-resumen-titulo').textContent = `Resumen de ${y} por persona`;
+        // Línea corta que se ve con el resumen plegado.
+        const mini = document.getElementById('calt-resumen-mini');
+        if(mini) mini.textContent = caltConfig.personas.map(p=>{
+          const d = datos.get(p.id);
+          return `${p.nombre}: ${plural(d.dias, 'día', 'días')}, ${plural(d.festivos.length, 'festivo', 'festivos')}`;
+        }).join(' · ');
         contenedor.innerHTML = caltConfig.personas.map(p=>{
           const d = datos.get(p.id);
           const items = [
@@ -689,6 +715,15 @@
           const volver = ()=>selectTool(null);
           marca.addEventListener('click', volver);
           marca.addEventListener('keydown', event=>{ if(event.key === 'Enter' || event.key === ' '){ event.preventDefault(); volver(); } });
+        }
+
+        // El resumen por persona se pliega y despliega; este navegador recuerda cómo se dejó.
+        const resumen = document.getElementById('calt-resumen');
+        if(resumen){
+          try{ if(localStorage.getItem(CALT_CLAVE + '_resumen') === 'cerrado') resumen.open = false; }catch(e){}
+          resumen.addEventListener('toggle', ()=>{
+            try{ localStorage.setItem(CALT_CLAVE + '_resumen', resumen.open ? 'abierto' : 'cerrado'); }catch(e){}
+          });
         }
 
         caltPintarAjustes();

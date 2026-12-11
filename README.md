@@ -91,10 +91,12 @@ Al abrir el portal se ve el calendario anual de turnos, mes a mes y día a día.
 
 - **Regla:** cada martes se entrega el turno a la siguiente persona de la rotación. Si el martes es festivo, o es martes de Carnaval de Barranquilla, se entrega el siguiente día hábil (normalmente el miércoles) y el martes sigue con quien venía.
 - **Festivos de Colombia:** se calculan solos para cualquier año con la Ley Emiliani (Ley 51 de 1983), la Semana Santa según la Pascua y la Virgen de Chiquinquirá (Ley 2578 de 2026, desde 2026). El Carnaval va de sábado a martes antes del Miércoles de Ceniza. Los festivos y el Carnaval llevan una esquina de color y se listan debajo de cada mes.
-- **Resumen del año por persona:** días de turno, festivos y días de Carnaval que le tocan a cada uno, con la lista de cuáles («Ver cuáles»). Los conteos ya incluyen los cambios puntuales.
+- **Resumen del año por persona:** días de turno, festivos y días de Carnaval que le tocan a cada uno, con la lista de cuáles («Ver cuáles»). Los conteos ya incluyen los cambios puntuales. Se pliega y despliega con un clic en su título; plegado muestra una línea corta con los días y festivos de cada uno, y el navegador recuerda cómo se dejó.
+- **Cambios acordados (iguales para todos):** están en `CALT_CAMBIOS_ACORDADOS`, en `docs/js/calendario-turnos.js`. Hoy hay uno, solo para 2027: el sábado 20, el domingo 21 y el lunes festivo 22 de marzo son de ALAN. Se agregan como cambios puntuales una sola vez en cada navegador; si alguien los quita desde la lista, en ese navegador no vuelven. Para otro acuerdo se agrega una entrada con un id nuevo.
 - **Cambios puntuales:** al hacer clic en un día se puede pasar ese día a otra persona o intercambiarlo con otro día. No mueven la rotación general y se pueden quitar uno a uno o todos los del año.
 - **Personas, colores y rotación:** los colores de cada persona, de los festivos y del Carnaval se cambian desde la leyenda. En «Personas, colores y rotación» se agregan o quitan personas y se fija el punto de partida (por defecto, como en el Excel: el martes 05/01/2027 lo recibe JUAN, y la semana siguiente ALAN).
 - **Dónde se guarda:** en el navegador (`localStorage`, clave `calendario_turnos`). Para ver lo mismo en otro equipo, se exporta la configuración a `calendario_turnos.json` y se importa allá.
+- **Al modificarlo:** en `docs/index.html`, `calendario-turnos.css` y `calendario-turnos.js` se cargan con un número de versión (`?v=…`). Si cambias alguno de los dos, sube ese número en las dos líneas para que los navegadores no mezclen la página nueva con el archivo viejo guardado en caché (GitHub Pages deja guardar los archivos hasta 10 minutos).
 
 ### Diario
 
