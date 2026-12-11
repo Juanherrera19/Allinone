@@ -23,6 +23,7 @@ ALL IN ONE/
 │   ├── index.html                    Solo el HTML del portal: menú lateral y pantallas de cada herramienta
 │   ├── css/portal.css                Estilos del portal
 │   ├── css/segas-cantidades.css      Estilos de Planos SEGAS · Cantidades a adquirir por compradores
+│   ├── css/calendario-turnos.css     Estilos del calendario de turnos (pantalla de inicio)
 │   ├── js/                           Código del portal, un archivo por herramienta (se cargan en este orden)
 │   │   ├── portal.js                     Precio de bolsa, utilidades compartidas, menú, despacho,
 │   │   │                                 multidespacho y ejecución de contratos
@@ -33,7 +34,8 @@ ALL IN ONE/
 │   │   ├── arranque.js                   Inicia Registro operativo, SEGAS y TGI (debe ir después de ellos)
 │   │   ├── correo-cuenta-balance.js      Correo cuenta de balance
 │   │   ├── multiprecio.js                Multiprecio (usa la lectura de TXT de portal.js)
-│   │   └── segas-cantidades.js           Planos SEGAS · Cantidades a adquirir por compradores
+│   │   ├── segas-cantidades.js           Planos SEGAS · Cantidades a adquirir por compradores
+│   │   └── calendario-turnos.js          Pantalla de inicio · Calendario de turnos
 │   ├── data/                         Datos que lee el portal (precio_actual.json, historico.json, catálogos)
 │   ├── facturacion-venta/            Gestor de facturas y notas crédito   (tiene README propio)
 │   ├── planos-promigas/              Planos de capacidad Promigas          (tiene README propio)
@@ -71,6 +73,7 @@ ALL IN ONE/
 | Planos TGI | `docs/js/planos-tgi.js` |
 | Correo cuenta de balance | `docs/js/correo-cuenta-balance.js` |
 | Multiprecio | `docs/js/multiprecio.js` |
+| Calendario de turnos de la pantalla de inicio (personas y colores por defecto, festivos, regla de entrega) | `docs/js/calendario-turnos.js` y `docs/css/calendario-turnos.css` |
 | Precio de bolsa, despacho, multidespacho, ejecución de contratos, menú | `docs/js/portal.js` |
 | Facturación venta, Planos SUI, Planos Promigas | Su carpeta dentro de `docs/` |
 
@@ -81,6 +84,16 @@ Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y compart
 ## Herramientas del portal
 
 El menú lateral de `docs/index.html` agrupa las herramientas así. Las marcadas como *externa* abren otra página en una pestaña nueva.
+
+### Pantalla de inicio · Calendario de turnos
+
+Al abrir el portal, o al hacer clic en «All-in-One» arriba a la izquierda, se ve el calendario anual de turnos, mes a mes y día a día. Reemplaza el Excel `CALENDARIO GEAM.xlsx`.
+
+- **Regla:** cada martes se entrega el turno a la siguiente persona de la rotación. Si el martes es festivo, o es martes de Carnaval de Barranquilla, se entrega el siguiente día hábil (normalmente el miércoles) y el martes sigue con quien venía.
+- **Festivos de Colombia:** se calculan solos para cualquier año con la Ley Emiliani (Ley 51 de 1983), la Semana Santa según la Pascua y la Virgen de Chiquinquirá (Ley 2578 de 2026, desde 2026). El Carnaval va de sábado a martes antes del Miércoles de Ceniza. Los festivos y el Carnaval llevan una esquina de color y se listan debajo de cada mes.
+- **Cambios puntuales:** al hacer clic en un día se puede pasar ese día a otra persona o intercambiarlo con otro día. No mueven la rotación general y se pueden quitar uno a uno o todos los del año.
+- **Personas, colores y rotación:** los colores de cada persona, de los festivos y del Carnaval se cambian desde la leyenda. En «Personas, colores y rotación» se agregan o quitan personas y se fija el punto de partida (por defecto, como en el Excel: el martes 05/01/2027 lo recibe JUAN, y la semana siguiente ALAN).
+- **Dónde se guarda:** en el navegador (`localStorage`, clave `calendario_turnos`). Para ver lo mismo en otro equipo, se exporta la configuración a `calendario_turnos.json` y se importa allá.
 
 ### Diario
 

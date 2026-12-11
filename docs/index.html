@@ -12,6 +12,7 @@
 
     <link rel="stylesheet" href="css/portal.css">
     <link rel="stylesheet" href="css/segas-cantidades.css">
+    <link rel="stylesheet" href="css/calendario-turnos.css">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -182,17 +183,63 @@
 
 
             <main>
-        <div id="empty-state" class="empty-state">
-          <div class="empty-icon-shell">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-              <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-            </svg>
+        <!-- Pantalla de inicio: calendario de turnos (reemplaza el Excel "CALENDARIO GEAM.xlsx"): js/calendario-turnos.js -->
+        <div id="empty-state" class="empty-state calt-inicio">
+          <div class="card calt-cabecera">
+            <div class="calt-titulo-fila">
+              <div>
+                <h2 class="calt-titulo">Calendario de turnos</h2>
+                <div class="muted">Para operar, elige una herramienta en el menú lateral. Para volver aquí, haz clic en «All-in-One» arriba a la izquierda.</div>
+              </div>
+              <div class="calt-anio" role="group" aria-label="Año del calendario">
+                <button type="button" class="calt-flecha" id="calt-anterior" aria-label="Año anterior">‹</button>
+                <strong id="calt-anio-texto" aria-live="polite"></strong>
+                <button type="button" class="calt-flecha" id="calt-siguiente" aria-label="Año siguiente">›</button>
+                <button type="button" class="btn calt-boton-suave" id="calt-ir-hoy">Hoy</button>
+              </div>
+            </div>
+            <div class="calt-hoy" id="calt-hoy-resumen"></div>
+            <div class="calt-leyenda" id="calt-leyenda"></div>
+            <details class="calt-reglas">
+              <summary>¿Cómo se arma el calendario?</summary>
+              <ul>
+                <li>El turno se entrega cada <strong>martes</strong> y pasa a la siguiente persona de la rotación.</li>
+                <li>Si el martes es festivo, o es martes de Carnaval de Barranquilla, el turno se entrega el <strong>miércoles</strong> (el siguiente día hábil) y el martes sigue con quien venía.</li>
+                <li>Los festivos de Colombia se calculan solos para cualquier año: Ley Emiliani (Ley 51 de 1983), Semana Santa según la Pascua y la Virgen de Chiquinquirá (Ley 2578 de 2026, desde 2026). El Carnaval va de sábado a martes antes del Miércoles de Ceniza.</li>
+                <li>Haz clic en un día para pasarlo a otra persona o intercambiarlo con otro día. Son cambios puntuales: la rotación general no se mueve.</li>
+                <li>Haz clic en las muestras de color de la leyenda para cambiar los colores.</li>
+              </ul>
+            </details>
+            <div class="calt-modo" id="calt-modo" role="status" hidden></div>
+            <div class="share-hint" id="calt-estado" role="status"></div>
           </div>
-          <h2>Selecciona una herramienta</h2>
-          <p>Elige una opción en el menú lateral para comenzar a operar.</p>
+          <div class="calt-meses" id="calt-meses"></div>
+          <div class="calt-paneles">
+            <details class="card calt-panel">
+              <summary>Cambios puntuales (<span id="calt-num-cambios">0</span>)</summary>
+              <div id="calt-cambios"></div>
+            </details>
+            <details class="card calt-panel">
+              <summary>Personas, colores y rotación</summary>
+              <p class="muted calt-ayuda">El orden de la lista es el de la rotación: cada martes recibe el turno la siguiente persona.</p>
+              <div id="calt-personas"></div>
+              <button type="button" class="btn calt-boton-suave" id="calt-agregar-persona">+ Agregar persona</button>
+              <div class="calt-ancla">
+                <label for="calt-ancla-fecha">Punto de partida: el martes</label>
+                <input type="date" id="calt-ancla-fecha" />
+                <label for="calt-ancla-persona">recibe el turno</label>
+                <select id="calt-ancla-persona"></select>
+              </div>
+              <p class="muted calt-ayuda">Como en el Excel: el martes 05/01/2027 lo recibe JUAN. Cambiar esto mueve todo el calendario; para un día puntual usa los cambios.</p>
+              <p class="muted calt-ayuda">Todo se guarda en este navegador. Para que otro equipo vea lo mismo, exporta la configuración y que la otra persona la importe.</p>
+              <div class="calt-acciones">
+                <button type="button" class="btn" id="calt-exportar">Exportar configuración</button>
+                <label class="btn calt-boton-suave calt-importar">Importar configuración<input type="file" id="calt-importar" accept=".json,application/json" hidden /></label>
+                <button type="button" class="btn calt-boton-suave calt-restablecer" id="calt-restablecer">Restablecer valores del Excel</button>
+              </div>
+              <div class="share-hint" id="calt-ajustes-estado" role="status"></div>
+            </details>
+          </div>
         </div>
 <div class="top-row" id="auto-header" hidden></div>
 
@@ -2445,6 +2492,7 @@
     <script src="js/correo-cuenta-balance.js"></script>
     <script src="js/multiprecio.js"></script>
     <script src="js/segas-cantidades.js"></script>
+    <script src="js/calendario-turnos.js"></script>
 
   </body>
 

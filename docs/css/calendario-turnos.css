@@ -1,0 +1,112 @@
+/* Pantalla de inicio · Calendario de turnos (js/calendario-turnos.js).
+   Los colores de cada persona, de los festivos y del Carnaval los pone el JS en <style id="calt-estilos">. */
+
+/* La pantalla de inicio deja de ser el aviso centrado y pasa a ser el calendario. */
+#empty-state.calt-inicio{display:block;min-height:0;padding:0;text-align:left;color:var(--text)}
+
+/* Cabecera */
+.calt-cabecera{margin-bottom:14px}
+.calt-titulo-fila{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 20px}
+.calt-titulo{margin:0 0 4px;font-size:22px;color:var(--accent);letter-spacing:-.01em}
+.calt-anio{display:flex;align-items:center;gap:8px}
+.calt-anio strong{min-width:54px;text-align:center;font-size:20px;color:var(--accent);font-variant-numeric:tabular-nums}
+.calt-flecha{width:34px;height:34px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:var(--accent);font-size:20px;line-height:1;cursor:pointer}
+.calt-flecha:hover{background:#f1f5f9}
+.calt-boton-suave{background:#fff;color:var(--accent);border:1px solid #cbd5e1;box-shadow:none}
+.calt-boton-suave:hover:not(:disabled){background:#f1f5f9;filter:none}
+.calt-hoy{display:flex;align-items:flex-start;gap:10px;margin-top:14px;padding:10px 12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;font-size:14px;line-height:1.5}
+.calt-punto{flex-shrink:0;display:inline-block;width:14px;height:14px;margin-top:3px;border-radius:50%;background:var(--c, #94a3b8);box-shadow:0 0 0 2px #fff, 0 0 0 3px rgba(11,35,64,.15)}
+
+/* Leyenda (las muestras de color se pueden cambiar con un clic) */
+.calt-leyenda{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.calt-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 10px 4px 5px;border-radius:16px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155;cursor:pointer}
+.calt-chip-fijo{cursor:default;padding-left:10px}
+.calt-chip-nombre{font-weight:700;color:var(--accent)}
+.calt-chip-dias{color:var(--muted);font-size:12px}
+.calt-color{width:26px;height:26px;padding:0;border:2px solid #fff;border-radius:50%;background:none;cursor:pointer;box-shadow:0 0 0 1px #cbd5e1;flex-shrink:0}
+.calt-color::-webkit-color-swatch-wrapper{padding:0}
+.calt-color::-webkit-color-swatch{border:none;border-radius:50%}
+.calt-color::-moz-color-swatch{border:none;border-radius:50%}
+.calt-chip:focus-within .calt-color{box-shadow:0 0 0 2px #3b82f6}
+.calt-marca-muestra{flex-shrink:0;display:inline-block;width:0;height:0;border-style:solid;border-width:0 12px 12px 0;border-color:transparent var(--calt-festivo) transparent transparent}
+.calt-marca-muestra.carnaval{border-right-color:var(--calt-carnaval)}
+.calt-ent-muestra{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:16px;font-weight:700;color:var(--accent)}
+.calt-cambio-muestra{flex-shrink:0;display:inline-block;width:14px;height:14px;border-radius:3px;border:2px dashed var(--accent)}
+
+.calt-reglas{margin-top:12px;font-size:13.5px;color:#334155}
+.calt-reglas summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.calt-reglas ul{margin:8px 0 0;padding-left:20px;line-height:1.55}
+/* Aviso del intercambio y mensajes: flotan abajo, sin mover el calendario */
+.calt-flotante{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:950;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);pointer-events:none}
+.calt-flotante[hidden]{display:none}
+.calt-flotante > *{pointer-events:auto;box-shadow:0 10px 28px rgba(11,35,64,.2)}
+.calt-modo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;max-width:640px;padding:10px 14px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;font-size:14px;line-height:1.45}
+.calt-modo[hidden]{display:none}
+.calt-modo-aviso{color:#b91c1c}
+.calt-flotante .share-hint{margin:0;max-width:640px;padding:9px 14px;border-radius:10px;background:#fff;border:1px solid #cbd5e1;font-size:13.5px}
+
+/* Los 12 meses */
+.calt-meses{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.calt-mes{padding:12px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(11,35,64,.05)}
+.calt-mes.actual{border-color:#93c5fd;box-shadow:0 0 0 1px #93c5fd}
+.calt-mes h3{margin:0 0 8px;font-size:15px;color:var(--accent)}
+.calt-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.calt-dsem{text-align:center;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;padding-bottom:2px}
+.calt-dia{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;height:34px;padding:0;border:none;border-radius:6px;background:var(--c, #e2e8f0);color:var(--t, #0b2340);font:600 13px/1 inherit;font-variant-numeric:tabular-nums;cursor:pointer;overflow:hidden;transition:transform .1s ease, box-shadow .1s ease}
+.calt-dia:hover{transform:scale(1.08);z-index:1;box-shadow:0 4px 10px rgba(11,35,64,.25)}
+.calt-dia:focus-visible{outline:3px solid #0b2340;outline-offset:1px;z-index:2}
+.calt-dia.festivo .calt-num,.calt-dia.carnaval .calt-num{font-weight:800;text-decoration:underline;text-underline-offset:2px}
+.calt-dia.festivo::before,.calt-dia.carnaval::before{content:'';position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 13px 13px 0;border-color:transparent var(--calt-festivo) transparent transparent;filter:drop-shadow(-1px 1px 0 rgba(255,255,255,.85))}
+.calt-dia.carnaval::before{border-right-color:var(--calt-carnaval)}
+.calt-dia.cambio::after{content:'';position:absolute;inset:3px;border:2px dashed var(--t, #0b2340);border-radius:4px;opacity:.85;pointer-events:none}
+.calt-dia.hoy{box-shadow:0 0 0 2px #fff, 0 0 0 4px var(--accent);z-index:1}
+.calt-dia.origen{box-shadow:0 0 0 2px #fff, 0 0 0 4px #f59e0b;z-index:1}
+.calt-ent{font-size:10px;line-height:1;margin-top:2px;opacity:.95}
+.calt-meses.eligiendo .calt-dia{cursor:crosshair}
+.calt-notas{list-style:none;margin:10px 0 0;padding:8px 0 0;border-top:1px dashed #e2e8f0;font-size:12.5px;color:#334155;line-height:1.4}
+.calt-notas li{display:flex;align-items:flex-start;gap:7px;margin:3px 0}
+.calt-notas .calt-marca-muestra{margin-top:2px}
+
+/* Ventana flotante del día */
+.calt-pop{position:fixed;z-index:1000;box-sizing:border-box;padding:12px 14px;border-radius:12px;background:#fff;border:1px solid #cbd5e1;box-shadow:0 14px 34px rgba(11,35,64,.22);font-size:13.5px;color:var(--text);line-height:1.45}
+.calt-pop[hidden]{display:none}
+.calt-pop-titulo{font-weight:700;font-size:15px;color:var(--accent);margin-bottom:6px}
+.calt-pop-titulo::first-letter{text-transform:uppercase}
+.calt-pop-linea{display:flex;align-items:flex-start;gap:8px;margin:6px 0}
+.calt-pop-linea .calt-marca-muestra{margin-top:3px}
+.calt-pop-acciones{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.calt-pop-acciones .btn{width:100%;justify-content:center;text-align:center}
+.calt-pop-nota{margin-top:8px;font-size:12px}
+
+/* Paneles de cambios y de ajustes */
+.calt-paneles{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-top:14px;align-items:start}
+.calt-panel summary{cursor:pointer;font-weight:700;color:var(--accent);font-size:15px}
+.calt-ayuda{font-size:13px;margin:10px 0}
+.calt-lista-cambios{list-style:none;margin:10px 0;padding:0}
+.calt-lista-cambios li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13.5px}
+.calt-lista-cambios li > span:nth-child(2){flex:1}
+.calt-lista-cambios .calt-punto{margin-top:0}
+.calt-sin-cambios{font-size:13px;margin:10px 0 0}
+.calt-quitar{padding:4px 10px;border-radius:6px;border:1px solid #e2e8f0;background:#fff;color:#64748b;cursor:pointer;font:inherit;font-size:12.5px}
+.calt-quitar:hover{border-color:var(--highlight);color:var(--highlight);background:#fdecea}
+.calt-persona-fila{display:flex;align-items:center;gap:8px;margin:6px 0}
+.calt-orden{width:20px;text-align:right;color:var(--muted);font-size:13px}
+.calt-nombre{flex:1;min-width:0;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:14px;color:var(--text)}
+.calt-nombre:focus{outline:2px solid #93c5fd;border-color:#3b82f6}
+.calt-color-grande{width:32px;height:32px}
+.calt-ancla{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;font-size:14px}
+.calt-ancla input,.calt-ancla select{padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:14px;color:var(--text);background:#fff}
+.calt-acciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.calt-importar{cursor:pointer}
+.calt-restablecer{color:var(--highlight);border-color:#f3b1aa}
+
+/* El nombre del portal vuelve al calendario */
+.calt-volver{cursor:pointer}
+.calt-volver:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:4px}
+
+@media (max-width:640px){
+  .calt-titulo{font-size:19px}
+  .calt-meses{grid-template-columns:1fr}
+  .calt-dia{height:40px;font-size:14px}
+  .calt-paneles{grid-template-columns:1fr}
+}
