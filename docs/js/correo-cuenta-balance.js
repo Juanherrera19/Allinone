@@ -52,7 +52,7 @@
 
       function cbGetEmailBody(dateStr) {
         const formattedDate = cbFormatDateSpanish(dateStr);
-        return 'Buenas tardes, Sres Hocol,\n\nDe acuerdo con el contrato para la prestación de servicio de conexión para Arrecife, me permito enviarles cuenta de balance con corte ' + formattedDate + ' para su revisión.\n\nQuedo atento a cualquier duda o comentario';
+        return 'Buenos días, Sres Hocol,\n\nDe acuerdo con el contrato para la prestación de servicio de conexión para Arrecife, me permito enviarles cuenta de balance con corte ' + formattedDate + ' para su revisión.\n\nQuedo atento a cualquier duda o comentario';
       }
 
       function cbUpdateEmailFields(targetDate) {
