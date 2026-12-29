@@ -1209,6 +1209,22 @@ function fixOcrDescription(desc) {
 // LECTURA DE LA TABLA DE ÍTEMS
 // ============================================================================
 
+// Quita del final del renglón el "Nombre producto" cuando repite palabras que ya están antes
+// en la descripción: "SUMINISTRO GAS NATURAL MERCADO NO REGULADO MES SUMINISTRO GAS NATURAL"
+// → "SUMINISTRO GAS NATURAL MERCADO NO REGULADO MES". Debe repetir al menos 2 palabras seguidas.
+function dropRepeatedProductName(tokens) {
+  const norm = t => stripAccentsJs(t).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const w = tokens.map(norm);
+  const n = w.length;
+  for (let k = Math.floor(n / 2); k >= 2; k--) {
+    const suffix = w.slice(n - k).join(' ');
+    for (let j = 0; j + k <= n - k; j++) {
+      if (w.slice(j, j + k).join(' ') === suffix) return tokens.slice(0, n - k);
+    }
+  }
+  return tokens;
+}
+
 // Lector por columnas. Mira los títulos de la tabla (Ítem, Cantidad, Vr. Unitario, Vr. Total)
 // y calcula el valor que falte. Reconoce los tres formatos de Siigo:
 //   Factura:          Ítem | Cantidad | Descripción | Vr. Unitario | Vr. Total
@@ -1221,6 +1237,7 @@ function parseItemsTable(lines) {
   const header = lines[headerIdx];
   const hasUnit = /Unitario/i.test(header);
   const hasQty = /Cantidad/i.test(header);
+  const hasProduct = /Nombre\s+producto/i.test(header);
   const qtyFirst = /Cantidad[\s\S]*Descripci/i.test(header);
   // Con OCR a veces se pierde una coma de miles ("1111,442,310.00"); se acepta igual
   const isAmt = t => AMOUNT_TOKEN_RE.test(t) || LOOSE_AMOUNT_TOKEN_RE.test(t);
@@ -1230,7 +1247,9 @@ function parseItemsTable(lines) {
   for (let i = headerIdx + 1; i < lines.length; i++) {
     const line = lines[i].trim();
     if (/Total\s*\.?\s*items|Valor\s+en\s+Letras|Forma\s+de\s+pago|Total\s+Bruto|Total\s+a\s+Pagar|Condiciones\s+de\s+Pago|Observaciones/i.test(line)) break;
-    let toks = line.split(/\s+/).filter(Boolean);
+    // Signos sueltos que el OCR deja por bordes o manchas ("�", "'", "*", "|") estorban para
+    // reconocer las cifras del final del renglón; se quitan (se conservan "-" y "/")
+    let toks = line.split(/\s+/).filter(t => t && (/[A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]/.test(t) || /^[-–\/]$/.test(t)));
     const n = toks.length;
     let tail = 0;
     while (tail < n && isAmt(toks[n - 1 - tail])) tail++;
@@ -1238,6 +1257,9 @@ function parseItemsTable(lines) {
     if (tail >= 2) {
       // Renglón con los valores del ítem
       let body = toks.slice(0, n - 2);
+      // Formato con "Nombre producto": el nombre del producto queda pegado al final de la
+      // descripción y casi siempre repite parte de ella ("... MES SUMINISTRO GAS NATURAL")
+      if (hasProduct) body = dropRepeatedProductName(body);
       const a = toks[n - 2];
       const b = toks[n - 1];
       // Número de ítem al inicio ("1", "2", o un símbolo suelto que el OCR leyó en su lugar)
@@ -1271,7 +1293,7 @@ function parseItemsTable(lines) {
       items.push(cur);
     } else if (cur) {
       // Continuación de la descripción; puede traer el número de ítem centrado al inicio
-      if (toks.length > 1 && /^\d{1,2}$/.test(toks[0]) && parseInt(toks[0], 10) === items.length) toks = toks.slice(1);
+      if (toks.length > 1 && /^\d{1,2}\.?$/.test(toks[0]) && parseInt(toks[0], 10) === items.length) toks = toks.slice(1);
       const letters = toks.join('').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, '').length;
       if (letters < 4 && !toks.some(isAmt)) continue; // Ruido: bordes de tabla o texto del margen
       cur.descParts.push(toks.join(' '));
@@ -1486,6 +1508,11 @@ function parsePageLinesJs(lines, pageNum, opts = {}) {
     const mNC = fullText.match(/Nota\s*(?:Electr\S*\s*)?Cr\S{1,2}dito[\s\S]{0,200}?\bN[oO°º]\s*\.?[ \t.,:;]*(?:(\d{1,3})[ \t]*(?:[-–][ \t]*|[ \t]+))?([A-Za-z0-9]+)/i);
     let ncNum = (mNC && mNC[2]) ? mNC[2].trim() : null;
     if (!ncNum) {
+      // Con OCR el título puede traer letras sueltas en medio: se busca "No. 1- 149" en cualquier renglón
+      const mNoAlone = fullText.match(/(?:^|\s)N[oO°º]\s*\.?[ \t.,:;]*\d{1,3}[ \t]*(?:[-–][ \t]*|[ \t]+)(\d{2,6})\b/m);
+      if (mNoAlone) ncNum = mNoAlone[1];
+    }
+    if (!ncNum) {
       ncNum = String(pageNum);
       warnings.push('no se pudo leer el número de la nota crédito');
     }
@@ -1502,13 +1529,20 @@ function parsePageLinesJs(lines, pageNum, opts = {}) {
   } else {
     // "No. B 2658"; con OCR también "No. . B 2659", "No. o. B 2673" o "No. o- B 2670"
     const mFV = fullText.match(/Factura\s+Electr\S*\s+de\s+Venta[\s\S]{0,200}?\bN[oO°º][^A-Z0-9\n]{0,6}([A-Z]{1,3})\s*[-–]?\s*(\d{3,})/);
+    // Con OCR el título puede traer letras sueltas en medio ("Factura Electrónica Ani de Venta"):
+    // se busca el "No. B 2695" que va debajo, en cualquier renglón
+    const mNoAlone = mFV ? null : fullText.match(/(?:^|[\s.])N[oO°º][^A-Za-z0-9\n]{0,4}(?:[oO][.\-]\s*)?([A-Z]{1,3})\s*[-–]?\s*(\d{3,6})\b/m);
     let pref = null;
     let num = null;
     if (mFV) {
       pref = mFV[1];
       num = mFV[2];
+    } else if (mNoAlone) {
+      pref = mNoAlone[1];
+      num = mNoAlone[2];
     } else {
-      const mOld = fullText.match(/Factura\s*(?:Electr[óo]nica)?\s*(?:de\s*Venta)?[\s\S]{0,100}?No\.?\s*([A-Za-z]+)?\s*[-– ]?\s*(\d+)/i);
+      // Al menos 3 cifras: con menos se tomaba un número suelto del encabezado ("No. B-5")
+      const mOld = fullText.match(/Factura\s*(?:Electr[óo]nica)?\s*(?:de\s*Venta)?[\s\S]{0,100}?No\.?\s*([A-Za-z]+)?\s*[-– ]?\s*(\d{3,})/i);
       pref = (mOld && mOld[1]) ? mOld[1].trim() : 'B';
       num = (mOld && mOld[2]) ? mOld[2].trim() : null;
     }
@@ -1587,6 +1621,9 @@ function parsePageLinesJs(lines, pageNum, opts = {}) {
     : [legacy.usedFallback ? [] : legacy.items, tableItems];
   const candidates = ordered.filter(c => c && c.length > 0);
   let itemRows = candidates.find(c => itemsAgreeWithTotals(c, totals)) || candidates[0] || legacy.items;
+  // Ninguno de los dos lectores encontró los renglones de la tabla: no usar el texto de toda la página como concepto
+  const noTable = candidates.length === 0;
+  if (noTable) warnings.push('no se pudo leer la tabla de ítems (revisa concepto, cantidad y valor unitario)');
 
   const check = reconcileItemsWithTotals(itemRows, totals);
   warnings.push(...check.warnings);
@@ -1594,7 +1631,7 @@ function parsePageLinesJs(lines, pageNum, opts = {}) {
   // Generar filas para la tabla
   const results = [];
   itemRows.forEach(item => {
-    let desc = (item.descRaw || fullText).replace(/\s+/g, ' ').trim();
+    let desc = (noTable ? '' : (item.descRaw || fullText)).replace(/\s+/g, ' ').trim();
     if (ocr) desc = fixOcrDescription(desc);
     const concepto = cleanConceptoJs(desc);
 
