@@ -6,25 +6,29 @@
 
       // Cada grupo va separado del siguiente por una línea. Para agregar una tarea, ponle un id nuevo;
       // si solo cambias el texto, deja el mismo id para no perder lo marcado ese día.
+      // «empresa» es opcional: se muestra después del texto, en negrita y entre paréntesis.
       const TODO_GRUPOS = [
         [
-          {id:'sinu-9', texto:'Sinu 9'},
+          {id:'sinu-9', texto:'Sinu 9', empresa:'INFRAES'},
           {id:'indicadores', texto:'Indicadores'},
           {id:'foto-resumen', texto:'Foto Resumen de Operación'},
           {id:'nominacion-atk-cne', texto:'Nominación ATK-CNE'},
-          {id:'registro-operativo', texto:'Registro Operativo x 2'},
+          {id:'registro-operativo-geam', texto:'Registro Operativo', empresa:'GEAM'},
+          {id:'registro-operativo-infraes', texto:'Registro Operativo', empresa:'INFRAES'},
           {id:'contratos-venta', texto:'Ejecución Contratos Venta'},
           {id:'contratos-compras', texto:'Ejecución Contratos Compras'},
-          {id:'cuenta-balance', texto:'Cuenta de Balance'},
+          {id:'cuenta-balance', texto:'Cuenta de Balance', empresa:'INFRAES'},
           {id:'precio-bolsa', texto:'Precio Bolsa'}
         ],
         [
-          {id:'sinu-medio-dia', texto:'Sinu Medio Día'}
+          {id:'sinu-medio-dia', texto:'Sinu Medio Día', empresa:'INFRAES'}
         ],
         [
           {id:'despacho', texto:'Despacho'},
-          {id:'nominacion-geam-atk', texto:'Nominación (GEAM y ATK)'},
-          {id:'diarios', texto:'Diarios'}
+          {id:'nominacion-geam', texto:'Nominación', empresa:'GEAM'},
+          {id:'nominacion-atk', texto:'Nominación', empresa:'ATK'},
+          {id:'diario-geam', texto:'Diario', empresa:'GEAM'},
+          {id:'diario-atk', texto:'Diario', empresa:'ATK'}
         ]
       ];
 
@@ -70,7 +74,7 @@
         if(!lista) return;
         lista.innerHTML = TODO_GRUPOS.map(grupo=>
           '<ul class="todo-grupo">' + grupo.map(tarea=>
-            `<li><label class="todo-item"><input type="checkbox" data-todo="${tarea.id}" autocomplete="off" /><span>${htmlEscape(tarea.texto)}</span></label></li>`).join('') +
+            `<li><label class="todo-item"><input type="checkbox" data-todo="${tarea.id}" autocomplete="off" /><span>${htmlEscape(tarea.texto)}${tarea.empresa ? ` <strong>(${htmlEscape(tarea.empresa)})</strong>` : ''}</span></label></li>`).join('') +
           '</ul>').join('');
         lista.addEventListener('change', event=>{
           if(!event.target.dataset.todo) return;
