@@ -23,7 +23,8 @@ ALL IN ONE/
 │   ├── index.html                    Solo el HTML del portal: menú lateral y pantallas de cada herramienta
 │   ├── css/portal.css                Estilos del portal
 │   ├── css/segas-cantidades.css      Estilos de Planos SEGAS · Cantidades a adquirir por compradores
-│   ├── css/calendario-turnos.css     Estilos del calendario de turnos (pantalla de inicio)
+│   ├── css/calendario-turnos.css     Estilos del calendario de turnos
+│   ├── css/inicio.css                Estilos de la pantalla de inicio y del to do list
 │   ├── js/                           Código del portal, un archivo por herramienta (se cargan en este orden)
 │   │   ├── portal.js                     Precio de bolsa, utilidades compartidas, menú, despacho,
 │   │   │                                 multidespacho y ejecución de contratos
@@ -35,7 +36,9 @@ ALL IN ONE/
 │   │   ├── correo-cuenta-balance.js      Correo cuenta de balance
 │   │   ├── multiprecio.js                Multiprecio (usa la lectura de TXT de portal.js)
 │   │   ├── segas-cantidades.js           Planos SEGAS · Cantidades a adquirir por compradores
-│   │   └── calendario-turnos.js          Pantalla de inicio · Calendario de turnos
+│   │   ├── calendario-turnos.js          Calendario de turnos
+│   │   ├── todo-list.js                  To do list del día (usa las fechas de calendario-turnos.js)
+│   │   └── inicio.js                     Pantalla de inicio: fecha y quién está de turno (usa los dos anteriores)
 │   ├── data/                         Datos que lee el portal (precio_actual.json, historico.json, catálogos)
 │   ├── facturacion-venta/            Gestor de facturas y notas crédito   (tiene README propio)
 │   ├── planos-promigas/              Planos de capacidad Promigas          (tiene README propio)
@@ -73,11 +76,13 @@ ALL IN ONE/
 | Planos TGI | `docs/js/planos-tgi.js` |
 | Correo cuenta de balance | `docs/js/correo-cuenta-balance.js` |
 | Multiprecio | `docs/js/multiprecio.js` |
-| Calendario de turnos de la pantalla de inicio (personas y colores por defecto, festivos, regla de entrega) | `docs/js/calendario-turnos.js` y `docs/css/calendario-turnos.css` |
+| Tareas del to do list | `docs/js/todo-list.js` (lista `TODO_GRUPOS`) |
+| Pantalla de inicio | `docs/js/inicio.js` y `docs/css/inicio.css` |
+| Calendario de turnos (personas y colores por defecto, festivos, regla de entrega) | `docs/js/calendario-turnos.js` y `docs/css/calendario-turnos.css` |
 | Precio de bolsa, despacho, multidespacho, ejecución de contratos, menú | `docs/js/portal.js` |
 | Facturación venta, Planos SUI, Planos Promigas | Su carpeta dentro de `docs/` |
 
-Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y comparten las mismas variables y funciones, como si fueran uno solo. No hay que cambiar ese orden: `arranque.js` usa funciones de los archivos anteriores y `multiprecio.js` y `segas-cantidades.js` usan las de `portal.js` y `registro-operativo.js`.
+Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y comparten las mismas variables y funciones, como si fueran uno solo. No hay que cambiar ese orden: `arranque.js` usa funciones de los archivos anteriores y `multiprecio.js` y `segas-cantidades.js` usan las de `portal.js` y `registro-operativo.js`, y `todo-list.js` e `inicio.js` usan las de `calendario-turnos.js`.
 
 ---
 
@@ -85,20 +90,15 @@ Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y compart
 
 El menú lateral de `docs/index.html` agrupa las herramientas así. Las marcadas como *externa* abren otra página en una pestaña nueva.
 
-### Pantalla de inicio · Calendario de turnos
+### Pantalla de inicio
 
-Al abrir el portal se ve el calendario anual de turnos, mes a mes y día a día, desde 2026 (los años anteriores no se muestran). Reemplaza el Excel `CALENDARIO GEAM.xlsx`. Desde cualquier herramienta se vuelve con «Calendario de turnos», arriba de todo en el menú lateral (también en el menú del celular), o con un clic en «All-in-One».
+Al abrir el portal se ve la fecha y quién está de turno esta semana, con el día en que entrega y a quién. Si hay cambios puntuales en lo que queda de la semana, dice qué días cubre la otra persona. Es solo informativa: los datos salen del calendario de turnos (Otros). Desde cualquier herramienta se vuelve con un clic en «All-in-One», arriba a la izquierda.
 
-- **Regla:** cada martes se entrega el turno a la siguiente persona de la rotación. Si el martes es festivo, o es martes de Carnaval de Barranquilla, se entrega el siguiente día hábil (normalmente el miércoles) y el martes sigue con quien venía.
-- **Festivos de Colombia:** se calculan solos para cualquier año con la Ley Emiliani (Ley 51 de 1983), la Semana Santa según la Pascua y la Virgen de Chiquinquirá (Ley 2578 de 2026, desde 2026). El Carnaval va de sábado a martes antes del Miércoles de Ceniza. Los festivos y el Carnaval llevan una esquina de color y se listan debajo de cada mes.
-- **Opción Normal o Justa:** se elige arriba, junto al año. **Normal** es la rotación de siempre. **Justa** (solo con dos personas) deja 2026 igual y, desde 2027, en algunas semanas no se entrega el turno: quien lo tiene sigue una semana más (marca ↻). Cada año elige como mucho dos de esas semanas, nunca seguidas, para que queden parejos los festivos, los días de Carnaval y los días de turno, con la menor cantidad de semanas dobles. Lo que no alcanza a emparejar un año lo compensa en los siguientes. Los pesos están en `CALT_JUSTA_PESOS`. No mira los cambios puntuales, así que un cambio de un día nunca mueve la rotación. La opción elegida se guarda con la configuración.
-- **Resumen del año por persona:** días de turno, festivos y días de Carnaval que le tocan a cada uno, con la lista de cuáles («Ver cuáles»). Solo cuentan los festivos de lunes a viernes y los días de Carnaval de lunes y martes; los que caen en sábado o domingo se ven en el calendario pero no se cuentan. Los conteos ya incluyen los cambios puntuales. Se pliega y despliega con un clic en su título; plegado muestra una línea corta con los días y festivos de cada uno, y el navegador recuerda cómo se dejó.
-- **Cambios acordados (iguales para todos):** están en `CALT_CAMBIOS_ACORDADOS`, en `docs/js/calendario-turnos.js`. Hoy hay uno, solo para 2027: el sábado 20, el domingo 21 y el lunes festivo 22 de marzo son de ALAN. Se agregan como cambios puntuales una sola vez en cada navegador; si alguien los quita desde la lista, en ese navegador no vuelven. Para otro acuerdo se agrega una entrada con un id nuevo.
-- **Cambios puntuales:** al hacer clic en un día se puede pasar ese día a otra persona o intercambiarlo con otro día. No mueven la rotación general y se pueden quitar uno a uno o todos los del año.
-- **Personas, colores y rotación:** los colores de cada persona, de los festivos y del Carnaval se cambian desde la leyenda. En «Personas, colores y rotación» se agregan o quitan personas (con más de dos, la opción Justa se desactiva) y se fija el punto de partida (por defecto, como en el Excel: el martes 05/01/2027 lo recibe JUAN, y la semana siguiente ALAN).
-- **Exportar PDF:** abre la ventana de impresión del navegador con el año en 4 hojas A4 horizontales de 3 meses cada una (enero a marzo, abril a junio, julio a septiembre, octubre a diciembre), con la leyenda y el resumen del año. Ahí se elige «Guardar como PDF».
-- **Dónde se guarda:** en el navegador (`localStorage`, clave `calendario_turnos`). Para ver lo mismo en otro equipo, se exporta la configuración a `calendario_turnos.json` y se importa allá.
-- **Al modificarlo:** en `docs/index.html`, `calendario-turnos.css` y `calendario-turnos.js` se cargan con un número de versión (`?v=…`). Si cambias alguno de los dos, sube ese número en las dos líneas para que los navegadores no mezclen la página nueva con el archivo viejo guardado en caché (GitHub Pages deja guardar los archivos hasta 10 minutos).
+### To do list
+
+Primera opción del menú: las tareas del día, para ir marcando lo que ya se hizo. Muestra cuántas van y cada día empieza vacía sola. Lo marcado se guarda en el navegador (`localStorage`, clave `todo_list`), así que no se comparte entre equipos ni con el celular. Las tareas están en `TODO_GRUPOS`, en `docs/js/todo-list.js`.
+
+**Al modificar el inicio, el to do list, el calendario o `portal.js`:** en `docs/index.html` se cargan con un número de versión (`?v=…`). Si cambias alguno, sube ese número en sus líneas para que los navegadores no mezclen la página nueva con el archivo viejo guardado en caché (GitHub Pages deja guardar los archivos hasta 10 minutos).
 
 ### Diario
 
@@ -140,11 +140,26 @@ Al abrir el portal se ve el calendario anual de turnos, mes a mes y día a día,
 
 | Herramienta | Qué hace |
 | :--- | :--- |
+| Calendario de turnos | Calendario anual de turnos, mes a mes y día a día. Ver el detalle abajo. |
 | Precio de Bolsa (AUTO) | En preparación. Mostrará el resultado del flujo automático diario. |
 | Multidespacho | Consolida en un solo paso un ZIP con varios archivos Nal_Ties y NAL de un año, con la misma lógica del Despacho manual. |
 | Multiprecio | Recibe un ZIP con varios TXT del precio de bolsa y muestra el mínimo, el promedio y el máximo de cada uno, leídos igual que en Precio de Bolsa (MANUAL). La fecha sale del nombre del archivo (`iMAR1130.txt` con el año elegido, `20261130`, `2026-11-30` o `30-11-2026`). Los TXT que no tengan 24 valores se listan aparte con el motivo. Exporta a Excel o copia la tabla para pegarla. |
 | Correo cuenta de balance | Lee el reporte de compresión/balance de Arrecife, extrae HOCOL y ETC (×1.000) y redacta el correo para Hocol. |
 | Otros reportes | *Externa.* Reportes adicionales. |
+
+#### Calendario de turnos
+
+Muestra los turnos de cada año desde 2026 (los años anteriores no se muestran). Reemplaza el Excel `CALENDARIO GEAM.xlsx`.
+
+- **Regla:** cada martes se entrega el turno a la siguiente persona de la rotación. Si el martes es festivo, o es martes de Carnaval de Barranquilla, se entrega el siguiente día hábil (normalmente el miércoles) y el martes sigue con quien venía.
+- **Festivos de Colombia:** se calculan solos para cualquier año con la Ley Emiliani (Ley 51 de 1983), la Semana Santa según la Pascua y la Virgen de Chiquinquirá (Ley 2578 de 2026, desde 2026). El Carnaval va de sábado a martes antes del Miércoles de Ceniza. Los festivos y el Carnaval llevan una esquina de color y se listan debajo de cada mes.
+- **Opción Normal o Justa:** se elige arriba, junto al año. **Normal** es la rotación de siempre. **Justa** (solo con dos personas) deja 2026 igual y, desde 2027, en algunas semanas no se entrega el turno: quien lo tiene sigue una semana más (marca ↻). Cada año elige como mucho dos de esas semanas, nunca seguidas, para que queden parejos los festivos, los días de Carnaval y los días de turno, con la menor cantidad de semanas dobles. Lo que no alcanza a emparejar un año lo compensa en los siguientes. Los pesos están en `CALT_JUSTA_PESOS`. No mira los cambios puntuales, así que un cambio de un día nunca mueve la rotación. La opción elegida se guarda con la configuración.
+- **Resumen del año por persona:** días de turno, festivos y días de Carnaval que le tocan a cada uno, con la lista de cuáles («Ver cuáles»). Solo cuentan los festivos de lunes a viernes y los días de Carnaval de lunes y martes; los que caen en sábado o domingo se ven en el calendario pero no se cuentan. Los conteos ya incluyen los cambios puntuales. Se pliega y despliega con un clic en su título; plegado muestra una línea corta con los días y festivos de cada uno, y el navegador recuerda cómo se dejó.
+- **Cambios acordados (iguales para todos):** están en `CALT_CAMBIOS_ACORDADOS`, en `docs/js/calendario-turnos.js`. Hoy hay uno, solo para 2027: el sábado 20, el domingo 21 y el lunes festivo 22 de marzo son de ALAN. Se agregan como cambios puntuales una sola vez en cada navegador; si alguien los quita desde la lista, en ese navegador no vuelven. Para otro acuerdo se agrega una entrada con un id nuevo.
+- **Cambios puntuales:** al hacer clic en un día se puede pasar ese día a otra persona o intercambiarlo con otro día. No mueven la rotación general y se pueden quitar uno a uno o todos los del año.
+- **Personas, colores y rotación:** los colores de cada persona, de los festivos y del Carnaval se cambian desde la leyenda. En «Personas, colores y rotación» se agregan o quitan personas (con más de dos, la opción Justa se desactiva) y se fija el punto de partida (por defecto, como en el Excel: el martes 05/01/2027 lo recibe JUAN, y la semana siguiente ALAN).
+- **Exportar PDF:** abre la ventana de impresión del navegador con el año en 4 hojas A4 horizontales de 3 meses cada una (enero a marzo, abril a junio, julio a septiembre, octubre a diciembre), con la leyenda y el resumen del año. Ahí se elige «Guardar como PDF».
+- **Dónde se guarda:** en el navegador (`localStorage`, clave `calendario_turnos`). Para ver lo mismo en otro equipo, se exporta la configuración a `calendario_turnos.json` y se importa allá.
 
 Facturación venta, Planos Promigas y Planos SUI son aplicaciones independientes que el portal muestra dentro de un `iframe`. Cada una puede publicarse o abrirse por separado.
 

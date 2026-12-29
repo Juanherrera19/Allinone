@@ -1182,6 +1182,18 @@
       }
 
       const HEADER_CONFIGS = {
+        'todo': {
+          title: 'To do list',
+          background: 'linear-gradient(135deg, #0b2340 0%, #17375e 100%)',
+          boxShadow: '0 4px 14px rgba(11, 35, 64, 0.2)',
+          html: makeBrandHtml('To do list')
+        },
+        'calendario': {
+          title: 'Calendario de turnos',
+          background: 'linear-gradient(135deg, #0b2340 0%, #17375e 100%)',
+          boxShadow: '0 4px 14px rgba(11, 35, 64, 0.2)',
+          html: makeBrandHtml('Calendario de turnos')
+        },
         'despacho': {
           title: 'Despacho Nal_Ties (MANUAL)',
           background: 'linear-gradient(135deg, #0b2340 0%, #17375e 50%, #224c80 100%)',
@@ -1360,10 +1372,13 @@
 
         const emptyState = document.getElementById('empty-state');
         if(emptyState) emptyState.hidden = hasTool;
+        if(!hasTool && typeof inicioPintar === 'function') inicioPintar();   // al arrancar todavía no está cargado
 
         toggleMobileMenu(false);
         if(typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
 
+        document.getElementById('todo-tool').hidden = tool !== 'todo';
+        document.getElementById('calendario-tool').hidden = tool !== 'calendario';
         document.getElementById('auto-tool').hidden = !auto;
         document.getElementById('manual-tool').hidden = tool !== 'manual';
         document.getElementById('despacho-tool').hidden = !despacho;
@@ -1384,6 +1399,8 @@
         document.getElementById('registro-tool').hidden = !isRegistro;
         document.getElementById('auto-header').hidden = !auto;
 
+        document.getElementById('btn-todo').classList.toggle('active', tool === 'todo');
+        document.getElementById('btn-calendario').classList.toggle('active', tool === 'calendario');
         document.getElementById('btn-price-auto').classList.toggle('active', auto);
         document.getElementById('btn-price-manual').classList.toggle('active', tool === 'manual');
         document.getElementById('btn-despacho').classList.toggle('active', despacho);
@@ -1410,6 +1427,10 @@
         if(ejecucionContratos || planosSegas) ejecucionContratosIniciar();
         if(planosTgi) tgiActualizarCalculos();
       }
+
+      document.getElementById('btn-todo').addEventListener('click', ()=>selectTool('todo'));
+
+      document.getElementById('btn-calendario').addEventListener('click', ()=>selectTool('calendario'));
 
       document.getElementById('btn-price-auto').addEventListener('click', ()=>selectTool('auto'));
 

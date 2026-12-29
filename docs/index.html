@@ -12,7 +12,8 @@
 
     <link rel="stylesheet" href="css/portal.css">
     <link rel="stylesheet" href="css/segas-cantidades.css">
-    <link rel="stylesheet" href="css/calendario-turnos.css?v=2026121105">
+    <link rel="stylesheet" href="css/calendario-turnos.css?v=2026122901">
+    <link rel="stylesheet" href="css/inicio.css?v=2026122901">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -59,12 +60,6 @@
         </div>
 
 
-        <!-- Calendario de turnos: es la pantalla de inicio (js/calendario-turnos.js) -->
-        <button type="button" id="btn-calendario" class="nav-calendario" onclick="selectTool(null)">
-          <svg class="nav-summary-icon nav-icon-calendario" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg>
-          <span>Calendario de turnos</span>
-        </button>
-
         <!-- Botones para expandir y plegar todo el menú -->
         <div class="nav-toggle-bar">
           <span class="nav-toggle-title">Secciones</span>
@@ -73,6 +68,12 @@
             <svg id="nav-toggle-icon-up" class="nav-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>
           </button>
         </div>
+
+        <!-- To do list: primera opción del menú (js/todo-list.js) -->
+        <button type="button" id="btn-todo" class="nav-todo">
+          <svg class="nav-summary-icon nav-icon-todo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>To do list</span>
+        </button>
 
         <!-- Grupo Diario (plegado por defecto) -->
         <details class="nav-grupo">
@@ -170,6 +171,8 @@
 
           <div class="nav-items">
 
+            <button id="btn-calendario">Calendario de turnos</button>
+
             <button id="btn-price-auto" class="nav-pronto" disabled><span>Precio de Bolsa (AUTO)</span></button>
 
             <button id="btn-multidespacho">Multidespacho</button>
@@ -189,8 +192,32 @@
 
 
             <main>
-        <!-- Pantalla de inicio: calendario de turnos (reemplaza el Excel "CALENDARIO GEAM.xlsx"): js/calendario-turnos.js -->
-        <div id="empty-state" class="empty-state calt-inicio">
+        <!-- Pantalla de inicio: la fecha y quién está de turno esta semana (js/inicio.js) -->
+        <div id="empty-state" class="empty-state inicio">
+          <div>
+            <div class="inicio-dia" id="inicio-dia"></div>
+            <div class="inicio-fecha" id="inicio-fecha"></div>
+          </div>
+          <div id="inicio-turno"></div>
+        </div>
+
+        <!-- To do list del día (js/todo-list.js) -->
+        <section id="todo-tool" hidden>
+          <div class="card todo-card">
+            <div class="todo-cabecera">
+              <div>
+                <h2>To do list</h2>
+                <div class="muted todo-fecha" id="todo-fecha"></div>
+              </div>
+              <div class="todo-avance" id="todo-avance" role="status"></div>
+            </div>
+            <div id="todo-lista"></div>
+            <p class="muted todo-nota">Lo que marques queda guardado en este navegador. Cada día la lista empieza vacía.</p>
+          </div>
+        </section>
+
+        <!-- Otros · Calendario de turnos (reemplaza el Excel "CALENDARIO GEAM.xlsx"): js/calendario-turnos.js -->
+        <section id="calendario-tool" class="calt-pantalla" hidden>
           <div class="card calt-cabecera">
             <div class="calt-titulo-fila">
               <h2 class="calt-titulo">Calendario de turnos</h2>
@@ -245,7 +272,7 @@
               <div class="share-hint" id="calt-ajustes-estado" role="status"></div>
             </details>
           </div>
-        </div>
+        </section>
 <div class="top-row" id="auto-header" hidden></div>
 
 
@@ -2488,7 +2515,7 @@
 
 
 
-    <script src="js/portal.js"></script>
+    <script src="js/portal.js?v=2026122901"></script>
     <script src="js/nominacion-atk.js"></script>
     <script src="js/registro-operativo.js"></script>
     <script src="js/segas-registro-operativo.js"></script>
@@ -2497,7 +2524,9 @@
     <script src="js/correo-cuenta-balance.js"></script>
     <script src="js/multiprecio.js"></script>
     <script src="js/segas-cantidades.js"></script>
-    <script src="js/calendario-turnos.js?v=2026121105"></script>
+    <script src="js/calendario-turnos.js?v=2026122901"></script>
+    <script src="js/todo-list.js?v=2026122901"></script>
+    <script src="js/inicio.js?v=2026122901"></script>
 
   </body>
 
