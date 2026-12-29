@@ -17,11 +17,13 @@
 
 /* ---------- To do list ---------- */
 .todo-card{max-width:560px}
-.todo-cabecera{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:8px}
+.todo-cabecera{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 16px;margin-bottom:8px}
 .todo-cabecera h2{margin:0;font-size:22px;color:var(--accent);letter-spacing:-.01em}
 .todo-fecha{margin-top:3px;font-size:14px}
 .todo-avance{flex:none;padding:5px 12px;border-radius:16px;background:#f1f5f9;color:#334155;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .todo-avance.completo{background:#dcfce7;color:#166534}
+.todo-acciones{display:flex;align-items:center;gap:10px}
+.todo-limpiar{padding:6px 12px;font-size:13px}
 .todo-grupo{list-style:none;margin:0;padding:8px 0}
 .todo-grupo + .todo-grupo{border-top:1px solid #cbd5e1}
 /* Toda la fila marca la casilla, no solo el texto (portal.css deja las etiquetas con casilla al ancho del texto) */
@@ -51,6 +53,8 @@ nav button.nav-todo.active,nav button#btn-calendario.active{background:linear-gr
   .inicio-fecha{font-size:32px}
   .inicio-persona{padding:9px 24px;font-size:24px}
   .todo-card{max-width:none}
+  .todo-acciones{width:100%;justify-content:space-between}
+  .todo-limpiar{min-height:40px}
   .todo-item{min-height:46px;font-size:16px}
   .todo-item input{width:22px;height:22px}
   nav button.nav-todo{min-height:42px;font-size:13.5px}

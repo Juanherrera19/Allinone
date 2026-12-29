@@ -14,7 +14,7 @@
           {id:'foto-resumen', texto:'Foto Resumen de Operación'},
           {id:'nominacion-atk-cne', texto:'Nominación ATK-CNE'},
           {id:'registro-operativo-geam', texto:'Registro Operativo', empresa:'GEAM'},
-          {id:'registro-operativo-infraes', texto:'Registro Operativo', empresa:'INFRAES'},
+          {id:'registro-operativo-atk', texto:'Registro Operativo', empresa:'ATK'},
           {id:'contratos-venta', texto:'Ejecución Contratos Venta'},
           {id:'contratos-compras', texto:'Ejecución Contratos Compras'},
           {id:'cuenta-balance', texto:'Cuenta de Balance', empresa:'INFRAES'},
@@ -45,12 +45,15 @@
         return todoHechas;
       }
 
-      function todoMarcar(id, hecha){
-        const estado = todoLeer();
-        const ids = estado.ids.filter(otro=>otro !== id);
-        if(hecha) ids.push(id);
-        todoHechas = {fecha:estado.fecha, ids};
+      function todoGuardar(ids){
+        todoHechas = {fecha:caltClave(caltHoy()), ids};
         try{ localStorage.setItem(TODO_CLAVE, JSON.stringify(todoHechas)); }catch(e){}
+        todoPintar();
+      }
+
+      function todoMarcar(id, hecha){
+        const ids = todoLeer().ids.filter(otro=>otro !== id);
+        todoGuardar(hecha ? [...ids, id] : ids);
       }
 
       function todoPintar(){
@@ -67,6 +70,7 @@
         const avance = document.getElementById('todo-avance');
         avance.textContent = listas === casillas.length ? 'Todo listo' : `${listas} de ${casillas.length}`;
         avance.classList.toggle('completo', listas === casillas.length);
+        document.getElementById('todo-limpiar').disabled = !listas;
       }
 
       function todoIniciar(){
@@ -77,10 +81,9 @@
             `<li><label class="todo-item"><input type="checkbox" data-todo="${tarea.id}" autocomplete="off" /><span>${htmlEscape(tarea.texto)}${tarea.empresa ? ` <strong>(${htmlEscape(tarea.empresa)})</strong>` : ''}</span></label></li>`).join('') +
           '</ul>').join('');
         lista.addEventListener('change', event=>{
-          if(!event.target.dataset.todo) return;
-          todoMarcar(event.target.dataset.todo, event.target.checked);
-          todoPintar();
+          if(event.target.dataset.todo) todoMarcar(event.target.dataset.todo, event.target.checked);
         });
+        document.getElementById('todo-limpiar').addEventListener('click', ()=>todoGuardar([]));
         // Si el portal está abierto en dos pestañas, las dos muestran lo mismo.
         window.addEventListener('storage', event=>{ if(event.key === TODO_CLAVE) todoPintar(); });
         todoPintar();

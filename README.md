@@ -96,7 +96,7 @@ Al abrir el portal se ve la fecha y quién está de turno esta semana, con el d�
 
 ### To do list
 
-Primera opción del menú: las tareas del día, para ir marcando lo que ya se hizo. Muestra cuántas van y cada día empieza vacía sola. Lo marcado se guarda en el navegador (`localStorage`, clave `todo_list`), así que no se comparte entre equipos ni con el celular. Las tareas están en `TODO_GRUPOS`, en `docs/js/todo-list.js`; las que son de una empresa la llevan en `empresa` y sale en negrita y entre paréntesis.
+Primera opción del menú: las tareas del día, para ir marcando lo que ya se hizo. Muestra cuántas van y cada día empieza vacía sola; «Deseleccionar todo» la vacía en cualquier momento. Lo marcado se guarda en el navegador (`localStorage`, clave `todo_list`), así que no se comparte entre equipos ni con el celular. Las tareas están en `TODO_GRUPOS`, en `docs/js/todo-list.js`; las que son de una empresa la llevan en `empresa` y sale en negrita y entre paréntesis.
 
 **Al modificar el inicio, el to do list, el calendario o `portal.js`:** en `docs/index.html` se cargan con un número de versión (`?v=…`). Si cambias alguno, sube ese número en sus líneas para que los navegadores no mezclen la página nueva con el archivo viejo guardado en caché (GitHub Pages deja guardar los archivos hasta 10 minutos).
 
