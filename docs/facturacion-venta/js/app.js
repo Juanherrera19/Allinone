@@ -994,6 +994,31 @@ const LOOSE_AMOUNT_TOKEN_RE = /^\$?\d{1,4}(?:[.,]\d{3})+[.,]\d{2}$/;
 function quantityFromTotal(totNum, unitNum) {
   return Math.round((totNum / unitNum) * 100) / 100;
 }
+
+// Cantidad para las facturas sin columna Cantidad. Lo normal es que sea un número entero
+// y que cantidad × unitario dé el total (con la diferencia que deja redondear el unitario).
+// Si no cuadra, con OCR casi siempre es un dígito mal leído del unitario ("90,959.95" por
+// "90,959.96", "29,561.93" por "29,561.98"): se prueba cambiar un solo dígito y se acepta
+// solo si hay una única opción que da una cantidad entera exacta al centavo.
+function resolveQuantity(totNum, unitNum, ocr) {
+  const fits = (q, u) => Math.abs(q * u - totNum) <= Math.max(1, q * 0.005);
+  const whole = Math.round(totNum / unitNum);
+  if (whole > 0 && fits(whole, unitNum)) return { cant: whole, unit: unitNum, unitFixed: false, notWhole: false };
+  if (ocr) {
+    const digits = String(Math.round(unitNum * 100));
+    const found = [];
+    for (let i = 0; i < digits.length; i++) {
+      for (let d = 0; d <= 9; d++) {
+        if (String(d) === digits[i] || (i === 0 && d === 0)) continue;
+        const u = parseInt(digits.slice(0, i) + d + digits.slice(i + 1), 10) / 100;
+        const q = Math.round(totNum / u);
+        if (q > 0 && Math.abs(q * u - totNum) < 0.005) found.push({ u, q });
+      }
+    }
+    if (found.length === 1) return { cant: found[0].q, unit: found[0].u, unitFixed: true, notWhole: false };
+  }
+  return { cant: quantityFromTotal(totNum, unitNum), unit: unitNum, unitFixed: false, notWhole: true };
+}
 const toCents = v => Math.round(Number(v) * 100);
 
 function stripAccentsJs(s) {
@@ -1074,7 +1099,7 @@ function extractDocumentTotals(fullText) {
 // Compara la suma de los ítems con los totales del documento. Si el total del ítem no
 // coincide pero al menos dos lecturas del documento sí coinciden entre ellas, se usa ese
 // valor (solo con un ítem). Si no hay forma de confirmarlo, deja un aviso para revisar.
-function reconcileItemsWithTotals(items, totals) {
+function reconcileItemsWithTotals(items, totals, ocr = false) {
   const warnings = [];
   let corrected = false;
   const ivaVal = totals.iva;
@@ -1106,7 +1131,12 @@ function reconcileItemsWithTotals(items, totals) {
       const it = items[0];
       it.totNum = best.k / 100;
       if (it.unitFromTotal) it.unitNum = it.cantNum > 0 ? it.totNum / it.cantNum : it.totNum;
-      if (it.qtyFromTotal && it.unitNum > 0) it.cantNum = quantityFromTotal(it.totNum, it.unitNum);
+      if (it.qtyFromTotal && it.unitNum > 0) {
+        const q = resolveQuantity(it.totNum, it.unitNum, ocr);
+        it.cantNum = q.cant;
+        it.unitNum = q.unit;
+        it.qtyNotWhole = q.notWhole;
+      }
       corrected = true;
     } else {
       warnings.push(`el valor leído (${formatCurrencyCopJs(sum).trim()}) no cuadra con el total del documento`);
@@ -1116,6 +1146,8 @@ function reconcileItemsWithTotals(items, totals) {
   }
 
   items.forEach(it => {
+    if (it.checkValue) warnings.push(`en el ítem ${it.itemIdx} la cantidad o el valor unitario se leyó sin decimales`);
+    if (it.qtyNotWhole && ocr) warnings.push(`en el ítem ${it.itemIdx} Vr. Total ÷ Vr. Unitario no da una cantidad entera: revisa el valor unitario`);
     if (it.unitFromTotal || it.qtyFromTotal || !(it.cantNum > 0) || !(it.unitNum > 0)) return;
     const tol = Math.max(1, it.cantNum * 0.005);
     if (Math.abs(it.cantNum * it.unitNum - it.totNum) > tol) {
@@ -1225,19 +1257,60 @@ function dropRepeatedProductName(tokens) {
   return tokens;
 }
 
+// Busca al final del renglón las dos cifras del ítem (penúltima y última columna).
+// Con OCR la cifra grande del total sale a veces deformada: "1111.442310.00",
+// "111144231000“" o "1,111442310.00 111,442,". Por eso se acepta cualquier grupo de
+// cifras (con o sin separadores) y, si sobran, se prefieren las que terminan en decimales.
+// El total mal leído se corrige luego con el Total Bruto y el "Valor en Letras".
+function pickRowAmounts(toks) {
+  const clean = t => String(t).replace(/^[^\d$]+|[^\d]+$/g, '');
+  const isNum = t => {
+    const c = clean(t);
+    return /^\$?\d[\d.,]*$/.test(c) && c.replace(/\D/g, '').length >= 3;
+  };
+  const hasDecimals = t => /[.,]\d{2}$/.test(clean(t));
+  let start = toks.length;
+  while (start > 0 && isNum(toks[start - 1])) start--;
+  const run = [];
+  for (let i = start; i < toks.length; i++) run.push(i);
+  if (run.length < 2) return null;
+  // Al menos una cifra con decimales: así no se toma un renglón que solo termina en años o códigos
+  const dec = run.filter(i => hasDecimals(toks[i]));
+  if (dec.length === 0) return null;
+  let aIdx, bIdx;
+  if (dec.length >= 2) {
+    aIdx = dec[dec.length - 2];
+    bIdx = dec[dec.length - 1];
+  } else {
+    // Una sola cifra con decimales: es el penúltimo valor y lo que sigue es el total deformado
+    aIdx = dec[0];
+    bIdx = aIdx + 1 < toks.length ? aIdx + 1 : null;
+    if (bIdx === null) {
+      bIdx = aIdx;
+      aIdx = aIdx - 1;
+      if (aIdx < start) return null;
+    }
+  }
+  // aSuspect: la penúltima cifra (cantidad o unitario) no trae decimales, puede estar mal leída
+  return { aIdx, a: clean(toks[aIdx]), b: clean(toks[bIdx]), aSuspect: !hasDecimals(toks[aIdx]) };
+}
+
 // Lector por columnas. Mira los títulos de la tabla (Ítem, Cantidad, Vr. Unitario, Vr. Total)
 // y calcula el valor que falte. Reconoce los tres formatos de Siigo:
 //   Factura:          Ítem | Cantidad | Descripción | Vr. Unitario | Vr. Total
 //   Factura producto: Ítem | Descripción | Nombre producto | Vr. Unitario | Vr. Total  (cantidad = total ÷ unitario)
 //   Nota crédito:     Ítem | Descripción | Cantidad | Vr. Total                       (unitario = total ÷ cantidad)
 // El número de ítem puede venir en el primer renglón o centrado en el segundo.
-function parseItemsTable(lines) {
+function parseItemsTable(lines, ocr = false) {
   const headerIdx = lines.findIndex(l => /Descripci/i.test(l) && /Total/i.test(l) && /(?:[ÍIíil1]tem|Cantidad|Unitario)/i.test(l));
   if (headerIdx === -1) return [];
   const header = lines[headerIdx];
-  const hasUnit = /Unitario/i.test(header);
-  const hasQty = /Cantidad/i.test(header);
-  const hasProduct = /Nombre\s+producto/i.test(header);
+  // Con OCR los títulos salen partidos o con una letra cambiada ("U nitario", "Uniterio")
+  const compact = header.replace(/\s+/g, '');
+  const hasProduct = /Nombre\s*producto/i.test(header);
+  // El formato con "Nombre producto" siempre trae Vr. Unitario (a veces en dos renglones)
+  const hasUnit = /Uni\S?ario|nitario/i.test(compact) || hasProduct;
+  const hasQty = /Cantidad/i.test(compact);
   const qtyFirst = /Cantidad[\s\S]*Descripci/i.test(header);
   // Con OCR a veces se pierde una coma de miles ("1111,442,310.00"); se acepta igual
   const isAmt = t => AMOUNT_TOKEN_RE.test(t) || LOOSE_AMOUNT_TOKEN_RE.test(t);
@@ -1250,25 +1323,26 @@ function parseItemsTable(lines) {
     // Signos sueltos que el OCR deja por bordes o manchas ("�", "'", "*", "|") estorban para
     // reconocer las cifras del final del renglón; se quitan (se conservan "-" y "/")
     let toks = line.split(/\s+/).filter(t => t && (/[A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]/.test(t) || /^[-–\/]$/.test(t)));
-    const n = toks.length;
-    let tail = 0;
-    while (tail < n && isAmt(toks[n - 1 - tail])) tail++;
+    const picked = pickRowAmounts(toks);
 
-    if (tail >= 2) {
+    if (picked) {
       // Renglón con los valores del ítem
-      let body = toks.slice(0, n - 2);
+      let body = toks.slice(0, picked.aIdx);
       // Formato con "Nombre producto": el nombre del producto queda pegado al final de la
       // descripción y casi siempre repite parte de ella ("... MES SUMINISTRO GAS NATURAL")
       if (hasProduct) body = dropRepeatedProductName(body);
-      const a = toks[n - 2];
-      const b = toks[n - 1];
+      const a = picked.a;
+      const b = picked.b;
       // Número de ítem al inicio ("1", "2", o un símbolo suelto que el OCR leyó en su lugar)
-      if (body.length >= 2 && /^(?:\d{1,2}|[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ$]{1,2})$/.test(body[0])) body = body.slice(1);
+      // Con OCR puede salir doble ("2 1 RETRIBUCION...")
+      for (let k = 0; k < 2 && body.length >= 2 && /^(?:\d{1,2}\.?|[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ$]{1,2})$/.test(body[0]); k++) body = body.slice(1);
       const totNum = parseDocAmount(b);
       let cantNum = 1;
       let unitNum;
       let unitFromTotal = false;
       let qtyFromTotal = false;
+      let unitFixed = false;
+      let qtyNotWhole = false;
       let descTokens = body;
       if (hasUnit && qtyFirst) {
         unitNum = parseDocAmount(a);
@@ -1280,7 +1354,11 @@ function parseItemsTable(lines) {
         // Sin columna Cantidad: cantidad = Vr. Total ÷ Vr. Unitario
         unitNum = parseDocAmount(a);
         if (!hasQty && unitNum > 0 && totNum > 0) {
-          cantNum = quantityFromTotal(totNum, unitNum);
+          const q = resolveQuantity(totNum, unitNum, ocr);
+          cantNum = q.cant;
+          unitNum = q.unit;
+          unitFixed = q.unitFixed;
+          qtyNotWhole = q.notWhole;
           qtyFromTotal = true;
         }
       } else {
@@ -1289,7 +1367,7 @@ function parseItemsTable(lines) {
         unitFromTotal = true;
         unitNum = cantNum > 0 ? totNum / cantNum : totNum;
       }
-      cur = { itemIdx: String(items.length + 1), cantNum, unitNum, totNum, unitFromTotal, qtyFromTotal, descParts: [descTokens.join(' ')] };
+      cur = { itemIdx: String(items.length + 1), cantNum, unitNum, totNum, unitFromTotal, qtyFromTotal, checkValue: picked.aSuspect, unitFixed, qtyNotWhole, descParts: [descTokens.join(' ')] };
       items.push(cur);
     } else if (cur) {
       // Continuación de la descripción; puede traer el número de ítem centrado al inicio
@@ -1306,6 +1384,9 @@ function parseItemsTable(lines) {
     totNum: it.totNum,
     unitFromTotal: it.unitFromTotal,
     qtyFromTotal: it.qtyFromTotal,
+    checkValue: it.checkValue,
+    unitFixed: it.unitFixed,
+    qtyNotWhole: it.qtyNotWhole,
     descRaw: it.descParts.join(' ').trim()
   }));
 }
@@ -1528,10 +1609,11 @@ function parsePageLinesJs(lines, pageNum, opts = {}) {
     targetFilename = digitsFv ? `NC-${ncNum} FV-${digitsFv}.pdf` : `NC-${ncNum}.pdf`;
   } else {
     // "No. B 2658"; con OCR también "No. . B 2659", "No. o. B 2673" o "No. o- B 2670"
-    const mFV = fullText.match(/Factura\s+Electr\S*\s+de\s+Venta[\s\S]{0,200}?\bN[oO°º][^A-Z0-9\n]{0,6}([A-Z]{1,3})\s*[-–]?\s*(\d{3,})/);
-    // Con OCR el título puede traer letras sueltas en medio ("Factura Electrónica Ani de Venta"):
-    // se busca el "No. B 2695" que va debajo, en cualquier renglón
-    const mNoAlone = mFV ? null : fullText.match(/(?:^|[\s.])N[oO°º][^A-Za-z0-9\n]{0,4}(?:[oO][.\-]\s*)?([A-Z]{1,3})\s*[-–]?\s*(\d{3,6})\b/m);
+    // Con OCR el título puede traer letras sueltas en medio ("Factura Electrónica Ani de Venta")
+    const mFV = fullText.match(/Factura\s+Electr\S*\s+(?:\S{1,4}\s+)?de\s+Venta[\s\S]{0,200}?\bN[oO°º][^A-Z0-9\n]{0,6}(?:[oO][.\-]\s*)?([A-Z]{1,3})\s*[-–]?\s*(\d{3,})/);
+    // Si aun así no aparece, se busca el "No. B 2695" en cualquier renglón; con OCR también
+    // sale "No o B 2697", "No. O. B 2722" o "No_B o. 2699"
+    const mNoAlone = mFV ? null : fullText.match(/(?:^|[\s.])N[oO°º][^A-Z0-9\n]{0,6}(?:[oO][.\-]\s*)?([A-Z]{1,3})[^A-Za-z0-9\n]{0,3}(?:[oO][.\-]?\s*)?(\d{3,6})\b/m);
     let pref = null;
     let num = null;
     if (mFV) {
@@ -1550,6 +1632,10 @@ function parsePageLinesJs(lines, pageNum, opts = {}) {
       num = String(pageNum);
       warnings.push('no se pudo leer el número de la factura');
     }
+    // El pie de la factura dice "prefijo B desde el número ...": con OCR se usa ese prefijo
+    // cuando el del título salió con otra letra ("No. E 2698")
+    const mPref = fullText.match(/prefijo\s+([A-Z]{1,3})\s+desde/);
+    if (ocr && mPref && pref !== mPref[1] && String(pref || '').length === mPref[1].length) pref = mPref[1];
     facturaCol = `No. ${pref}-${num}`;
     targetFilename = `FC. ${num}.pdf`;
   }
@@ -1614,7 +1700,7 @@ function parsePageLinesJs(lines, pageNum, opts = {}) {
 
   // Ítems: se prueban los dos lectores y se queda el que cuadra con los totales del documento
   const totals = extractDocumentTotals(fullText);
-  const tableItems = parseItemsTable(lines);
+  const tableItems = parseItemsTable(lines, ocr);
   const legacy = parseItemsLegacy(lines, fullText, isNC);
   const ordered = ocr
     ? [tableItems, legacy.usedFallback ? [] : legacy.items]
@@ -1625,7 +1711,7 @@ function parsePageLinesJs(lines, pageNum, opts = {}) {
   const noTable = candidates.length === 0;
   if (noTable) warnings.push('no se pudo leer la tabla de ítems (revisa concepto, cantidad y valor unitario)');
 
-  const check = reconcileItemsWithTotals(itemRows, totals);
+  const check = reconcileItemsWithTotals(itemRows, totals, ocr);
   warnings.push(...check.warnings);
 
   // Generar filas para la tabla
