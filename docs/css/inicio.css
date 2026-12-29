@@ -1,0 +1,57 @@
+/* Pantalla de inicio (js/inicio.js) y To do list (js/todo-list.js).
+   El color de cada persona (--c y --t) lo pone calendario-turnos.js en <style id="calt-estilos">. */
+
+/* ---------- Inicio ---------- */
+.inicio{gap:44px;color:var(--text)}
+.inicio-dia{font-size:18px;color:var(--muted)}
+.inicio-dia::first-letter{text-transform:uppercase}
+.inicio-fecha{margin-top:4px;font-size:44px;font-weight:700;line-height:1.15;letter-spacing:-.02em;color:var(--accent);text-wrap:balance}
+.inicio-turno-titulo{font-size:15px;color:var(--muted)}
+.inicio-persona{display:inline-block;margin:10px 0 12px;padding:10px 30px;border-radius:12px;background:var(--c, #e2e8f0);color:var(--t, #0b2340);font-size:28px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.inicio-entrega{font-size:15px;color:#475569}
+.inicio-cambios{list-style:none;margin:10px 0 0;padding:0;font-size:15px;line-height:1.6;color:var(--text)}
+
+/* El nombre del portal vuelve al inicio */
+.inicio-volver{cursor:pointer}
+.inicio-volver:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:4px}
+
+/* ---------- To do list ---------- */
+.todo-card{max-width:560px}
+.todo-cabecera{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:8px}
+.todo-cabecera h2{margin:0;font-size:22px;color:var(--accent);letter-spacing:-.01em}
+.todo-fecha{margin-top:3px;font-size:14px}
+.todo-avance{flex:none;padding:5px 12px;border-radius:16px;background:#f1f5f9;color:#334155;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.todo-avance.completo{background:#dcfce7;color:#166534}
+.todo-grupo{list-style:none;margin:0;padding:8px 0}
+.todo-grupo + .todo-grupo{border-top:1px solid #cbd5e1}
+/* Toda la fila marca la casilla, no solo el texto (portal.css deja las etiquetas con casilla al ancho del texto) */
+#todo-lista .todo-item{display:flex;gap:12px}
+.todo-item{align-items:center;min-height:40px;margin:0 -8px;padding:6px 8px;border-radius:8px;font-size:15px;line-height:1.35;cursor:pointer}
+.todo-item:hover{background:#f1f5f9}
+.todo-item.hecha span{color:var(--muted);text-decoration:line-through}
+.todo-nota{margin:8px 0 0;font-size:13px}
+
+/* «To do list» en el menú: va de primera y alineada con los grupos, que llevan un triángulo antes del ícono */
+nav button.nav-todo{gap:8px;margin:0 0 8px;padding:8px 8px 8px 21px;font-weight:700;color:#334155}
+nav button.nav-todo span{font-weight:700}
+.nav-icon-todo{color:#16a34a}
+nav button.nav-todo.active .nav-icon-todo{color:#86efac}
+/* La opción abierta conserva el fondo oscuro con el mouse encima: su texto es blanco */
+nav button.nav-todo.active,nav button#btn-calendario.active{background:linear-gradient(135deg, #0b2340 0%, #1e3a5f 100%)}
+
+@media (min-width:801px){
+  /* El contenido del portal deja 144 px libres a la derecha: se compensan para que el inicio quede centrado. */
+  .inicio{margin-right:-124px}
+}
+@media (max-width:800px){
+  /* Con el menú cerrado, su sombra se asomaba por el borde izquierdo de la pantalla. */
+  nav:not(.mobile-open){box-shadow:none !important}
+  .inicio{gap:36px;min-height:calc(100vh - 160px);min-height:calc(100dvh - 160px)}
+  .inicio-dia{font-size:16px}
+  .inicio-fecha{font-size:32px}
+  .inicio-persona{padding:9px 24px;font-size:24px}
+  .todo-card{max-width:none}
+  .todo-item{min-height:46px;font-size:16px}
+  .todo-item input{width:22px;height:22px}
+  nav button.nav-todo{min-height:42px;font-size:13.5px}
+}

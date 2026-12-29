@@ -1,8 +1,5 @@
-/* Pantalla de inicio · Calendario de turnos (js/calendario-turnos.js).
+/* Otros · Calendario de turnos (js/calendario-turnos.js).
    Los colores de cada persona, de los festivos y del Carnaval los pone el JS en <style id="calt-estilos">. */
-
-/* La pantalla de inicio deja de ser el aviso centrado y pasa a ser el calendario. */
-#empty-state.calt-inicio{display:block;min-height:0;padding:0;text-align:left;color:var(--text)}
 
 /* Cabecera */
 .calt-cabecera{margin-bottom:14px}
@@ -129,17 +126,6 @@
 .calt-acciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .calt-importar{cursor:pointer}
 .calt-restablecer{color:var(--highlight);border-color:#f3b1aa}
-
-/* «Calendario de turnos» arriba del menú lateral */
-nav button.nav-calendario{gap:8px;margin:0 0 12px;padding:9px 10px;font-weight:700;color:#334155;border-color:#e2e8f0;background:#f8fafc}
-nav button.nav-calendario span{font-weight:700}
-nav button.nav-calendario.active{background:linear-gradient(135deg, #0b2340 0%, #1e3a5f 100%);color:#fff;border-color:rgba(255,255,255,.1)}
-.nav-icon-calendario{color:#e11d48}
-nav button.nav-calendario.active .nav-icon-calendario{color:#fda4af}
-
-/* El nombre del portal vuelve al calendario */
-.calt-volver{cursor:pointer}
-.calt-volver:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:4px}
 
 @media (max-width:640px){
   .calt-titulo{font-size:19px}

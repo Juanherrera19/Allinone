@@ -1,4 +1,4 @@
-// Pantalla de inicio · Calendario de turnos (reemplaza el Excel "CALENDARIO GEAM.xlsx").
+// Otros · Calendario de turnos (reemplaza el Excel "CALENDARIO GEAM.xlsx").
 // Regla: cada martes se entrega el turno. Si el martes es festivo o martes de Carnaval de Barranquilla,
 // se entrega el siguiente día hábil (normalmente el miércoles). Los festivos de Colombia se calculan solos:
 // Ley 51 de 1983 (Ley Emiliani), Semana Santa a partir de la Pascua y Ley 2578 de 2026 (Virgen de Chiquinquirá).
@@ -356,7 +356,7 @@
           estilo.id = 'calt-estilos';
           document.head.appendChild(estilo);
         }
-        const raiz = `.calt-inicio,.calt-pop,.calt-impresion{--calt-festivo:${caltConfig.colores.festivo};--calt-carnaval:${caltConfig.colores.carnaval}}`;
+        const raiz = `.calt-pantalla,.calt-pop,.calt-impresion{--calt-festivo:${caltConfig.colores.festivo};--calt-carnaval:${caltConfig.colores.carnaval}}`;
         estilo.textContent = raiz + caltConfig.personas.map(p=>`[data-persona="${p.id}"]{--c:${p.color};--t:${caltTextoSobre(p.color)}}`).join('');
       }
 
@@ -715,7 +715,7 @@
       /* ---------- Arranque ---------- */
 
       function caltIniciar(){
-        const raiz = document.getElementById('empty-state');
+        const raiz = document.getElementById('calendario-tool');
         if(!raiz || !document.getElementById('calt-meses')) return;
         caltCargar();
 
@@ -743,19 +743,8 @@
           if(n !== null) caltEnfocarDia(n);
         });
 
-        // Botón «Calendario de turnos» arriba del menú: queda marcado mientras se ve esta pantalla.
-        const botonMenu = document.getElementById('btn-calendario');
-        const marcarMenu = ()=>{
-          if(!botonMenu) return;
-          botonMenu.classList.toggle('active', !raiz.hidden);
-          if(raiz.hidden) botonMenu.removeAttribute('aria-current');
-          else botonMenu.setAttribute('aria-current', 'page');
-        };
-        marcarMenu();
-
-        // Al abrir una herramienta se cierra todo lo flotante; al volver, se repinta (por si cambió el día).
+        // Al salir del calendario se cierra todo lo flotante; al volver, se repinta (por si cambió el día).
         new MutationObserver(()=>{
-          marcarMenu();
           flotante.hidden = raiz.hidden;
           if(raiz.hidden){
             caltCerrarDia();
@@ -938,18 +927,6 @@
           caltPintarAjustes();
           caltPintar();
         });
-
-        // El nombre del portal (arriba a la izquierda) vuelve a esta pantalla.
-        const marca = document.getElementById('main-brand');
-        if(marca && typeof selectTool === 'function'){
-          marca.classList.add('calt-volver');
-          marca.setAttribute('role', 'button');
-          marca.setAttribute('tabindex', '0');
-          marca.title = 'Volver al calendario de turnos';
-          const volver = ()=>selectTool(null);
-          marca.addEventListener('click', volver);
-          marca.addEventListener('keydown', event=>{ if(event.key === 'Enter' || event.key === ' '){ event.preventDefault(); volver(); } });
-        }
 
         // El resumen por persona se pliega y despliega; este navegador recuerda cómo se dejó.
         const resumen = document.getElementById('calt-resumen');
