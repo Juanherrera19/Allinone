@@ -11,6 +11,7 @@ Esta carpeta **`Ghp/`** contiene la versión **100% estática e independiente pa
   * **Lectura y Escritura de Excel (.xlsx):** Desarrollado con **SheetJS (xlsx.full.min.js)**, soportando libros con múltiples hojas, fórmulas y fechas.
   * **División y Creación de PDFs:** Utiliza **PDF-Lib** y **PDF.js** para renderizar, extraer y separar páginas.
   * **PDFs sin texto (impresos como imagen):** Si una página no trae texto (por ejemplo, la factura se imprimió desde iSiigo en el navegador), se lee con OCR usando **Tesseract.js** en español, varias páginas a la vez. Tarda unos segundos por página y la primera vez descarga el lector.
+  * **Columnas de la tabla de ítems:** Se leen por sus títulos (Ítem, Cantidad, Vr. Unitario, Vr. Total) y se calcula el valor que falte. Si la factura no trae Cantidad (formato *Ítem · Descripción · Nombre producto · Vr. Unitario · Vr. Total*), la cantidad es Vr. Total ÷ Vr. Unitario. Si la nota crédito no trae Vr. Unitario, el unitario es Vr. Total ÷ Cantidad.
   * **Verificación de valores:** El total de cada documento se compara con "Valor en Letras", "Total a Pagar" y la cuota de pago. Si el OCR leyó mal una cifra y las demás lecturas coinciden entre sí, se corrige; si no hay forma de confirmarlo, aparece un aviso amarillo con los documentos que hay que revisar contra el PDF.
   * **Empaquetado ZIP:** Utiliza **JSZip** para comprimir y descargar los PDFs organizados.
   * **Dashboard y Gráficos:** Impulsado por **Chart.js** y **Tailwind CSS**.

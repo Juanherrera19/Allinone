@@ -124,7 +124,7 @@ Primera opción del menú: las tareas del día, para ir marcando lo que ya se hi
 
 | Herramienta | Qué hace |
 | :--- | :--- |
-| Facturación venta | Gestor de facturas y notas crédito: lee Excel, divide y organiza PDF, empaqueta en ZIP y muestra un tablero. Los PDF sin texto (impresos como imagen) se leen con OCR y cada total se verifica contra "Valor en Letras". Ver [docs/facturacion-venta/README.md](docs/facturacion-venta/README.md). |
+| Facturación venta | Gestor de facturas y notas crédito: lee Excel, divide y organiza PDF, empaqueta en ZIP y muestra un tablero. Los PDF sin texto (impresos como imagen) se leen con OCR y cada total se verifica contra "Valor en Letras". Si la factura no trae Cantidad o la nota no trae Vr. Unitario, se calcula con Vr. Total. Ver [docs/facturacion-venta/README.md](docs/facturacion-venta/README.md). |
 | Calculadora SNT | *Externa.* Calculadora de tarifas del Sistema Nacional de Transporte. |
 
 ### Archivos planos

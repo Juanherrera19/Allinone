@@ -987,6 +987,13 @@ function parseDocAmount(s) {
 }
 
 const AMOUNT_TOKEN_RE = /^\$?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$/;
+// Cifra con separadores de miles mal leídos por el OCR ("1111,442,310.00"): debe tener al menos un separador de miles
+const LOOSE_AMOUNT_TOKEN_RE = /^\$?\d{1,4}(?:[.,]\d{3})+[.,]\d{2}$/;
+
+// Cantidad = Vr. Total ÷ Vr. Unitario, con 2 decimales
+function quantityFromTotal(totNum, unitNum) {
+  return Math.round((totNum / unitNum) * 100) / 100;
+}
 const toCents = v => Math.round(Number(v) * 100);
 
 function stripAccentsJs(s) {
@@ -1099,6 +1106,7 @@ function reconcileItemsWithTotals(items, totals) {
       const it = items[0];
       it.totNum = best.k / 100;
       if (it.unitFromTotal) it.unitNum = it.cantNum > 0 ? it.totNum / it.cantNum : it.totNum;
+      if (it.qtyFromTotal && it.unitNum > 0) it.cantNum = quantityFromTotal(it.totNum, it.unitNum);
       corrected = true;
     } else {
       warnings.push(`el valor leído (${formatCurrencyCopJs(sum).trim()}) no cuadra con el total del documento`);
@@ -1108,7 +1116,7 @@ function reconcileItemsWithTotals(items, totals) {
   }
 
   items.forEach(it => {
-    if (it.unitFromTotal || !(it.cantNum > 0) || !(it.unitNum > 0)) return;
+    if (it.unitFromTotal || it.qtyFromTotal || !(it.cantNum > 0) || !(it.unitNum > 0)) return;
     const tol = Math.max(1, it.cantNum * 0.005);
     if (Math.abs(it.cantNum * it.unitNum - it.totNum) > tol) {
       warnings.push(`en el ítem ${it.itemIdx} cantidad × valor unitario no da el valor total`);
@@ -1201,18 +1209,21 @@ function fixOcrDescription(desc) {
 // LECTURA DE LA TABLA DE ÍTEMS
 // ============================================================================
 
-// Lector por columnas. Reconoce los tres formatos de Siigo:
+// Lector por columnas. Mira los títulos de la tabla (Ítem, Cantidad, Vr. Unitario, Vr. Total)
+// y calcula el valor que falte. Reconoce los tres formatos de Siigo:
 //   Factura:          Ítem | Cantidad | Descripción | Vr. Unitario | Vr. Total
-//   Factura producto: Ítem | Descripción | Nombre producto | Vr. Unitario | Vr. Total  (cantidad 1)
-//   Nota crédito:     Ítem | Descripción | Cantidad | Vr. Total
+//   Factura producto: Ítem | Descripción | Nombre producto | Vr. Unitario | Vr. Total  (cantidad = total ÷ unitario)
+//   Nota crédito:     Ítem | Descripción | Cantidad | Vr. Total                       (unitario = total ÷ cantidad)
 // El número de ítem puede venir en el primer renglón o centrado en el segundo.
 function parseItemsTable(lines) {
   const headerIdx = lines.findIndex(l => /Descripci/i.test(l) && /Total/i.test(l) && /(?:[ÍIíil1]tem|Cantidad|Unitario)/i.test(l));
   if (headerIdx === -1) return [];
   const header = lines[headerIdx];
   const hasUnit = /Unitario/i.test(header);
+  const hasQty = /Cantidad/i.test(header);
   const qtyFirst = /Cantidad[\s\S]*Descripci/i.test(header);
-  const isAmt = t => AMOUNT_TOKEN_RE.test(t);
+  // Con OCR a veces se pierde una coma de miles ("1111,442,310.00"); se acepta igual
+  const isAmt = t => AMOUNT_TOKEN_RE.test(t) || LOOSE_AMOUNT_TOKEN_RE.test(t);
 
   const items = [];
   let cur = null;
@@ -1235,6 +1246,7 @@ function parseItemsTable(lines) {
       let cantNum = 1;
       let unitNum;
       let unitFromTotal = false;
+      let qtyFromTotal = false;
       let descTokens = body;
       if (hasUnit && qtyFirst) {
         unitNum = parseDocAmount(a);
@@ -1243,13 +1255,19 @@ function parseItemsTable(lines) {
           descTokens = body.slice(1);
         }
       } else if (hasUnit) {
+        // Sin columna Cantidad: cantidad = Vr. Total ÷ Vr. Unitario
         unitNum = parseDocAmount(a);
+        if (!hasQty && unitNum > 0 && totNum > 0) {
+          cantNum = quantityFromTotal(totNum, unitNum);
+          qtyFromTotal = true;
+        }
       } else {
+        // Sin columna Vr. Unitario: unitario = Vr. Total ÷ Cantidad
         cantNum = parseDocAmount(a);
         unitFromTotal = true;
         unitNum = cantNum > 0 ? totNum / cantNum : totNum;
       }
-      cur = { itemIdx: String(items.length + 1), cantNum, unitNum, totNum, unitFromTotal, descParts: [descTokens.join(' ')] };
+      cur = { itemIdx: String(items.length + 1), cantNum, unitNum, totNum, unitFromTotal, qtyFromTotal, descParts: [descTokens.join(' ')] };
       items.push(cur);
     } else if (cur) {
       // Continuación de la descripción; puede traer el número de ítem centrado al inicio
@@ -1265,6 +1283,7 @@ function parseItemsTable(lines) {
     unitNum: it.unitNum,
     totNum: it.totNum,
     unitFromTotal: it.unitFromTotal,
+    qtyFromTotal: it.qtyFromTotal,
     descRaw: it.descParts.join(' ').trim()
   }));
 }
