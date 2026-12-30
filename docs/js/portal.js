@@ -2474,6 +2474,7 @@
         ventaCSV: '',
         compraBaseCSV: '',
         compraUfCSV: '',
+        pendientes: {venta: [], base: [], uf: []},
         fechaFormatoNom: '',
         fechaFormatoSlash: ''
       };
@@ -2537,6 +2538,71 @@
         const m = String(ayer.getMonth() + 1).padStart(2, '0');
         const d = String(ayer.getDate()).padStart(2, '0');
         return `${y}-${m}-${d}`;
+      }
+
+      // El gas no se parte: SEGAS solo recibe cantidades enteras. Cuando el porcentaje no da un numero entero
+      // sobra 1 MBTUD y la herramienta pregunta a quien se le pone. La respuesta vale para esa fecha y esa cantidad.
+      const ejecucionExcedentes = {};
+      function ejecucionRepartir(clave, titulo, total, porcentajes){
+        const partes = Object.keys(porcentajes).map(nombre => {
+          const exacta = Math.round(total * porcentajes[nombre] * 100) / 100;
+          return {nombre, exacta, base: Math.floor(exacta)};
+        });
+        const entero = Number.isInteger(total);
+        const sobrante = entero ? total - partes.reduce((s, p) => s + p.base, 0) : 0;
+        const llave = `${clave}|${ejecucionState.fecha}|${total}`;
+        const elegido = ejecucionExcedentes[llave] || '';
+        const pendiente = !entero || (sobrante > 0 && !elegido);
+        const con = quien => Object.fromEntries(partes.map(p => [p.nombre, p.base + (p.nombre === quien ? sobrante : 0)]));
+        // Mientras falte la respuesta quedan las cantidades con decimales: solo se muestran, no salen en los planos.
+        const cantidades = pendiente ? Object.fromEntries(partes.map(p => [p.nombre, p.exacta])) : con(elegido);
+        return {titulo, total, partes, entero, sobrante, llave, elegido, pendiente, con, cantidades};
+      }
+
+      function ejecucionPonerExcedente(llave, nombre){
+        ejecucionExcedentes[llave] = nombre;
+        ejecucionRecalcular();
+      }
+
+      function ejecucionRenderExcedentes(repartos){
+        const texto = cantidades => Object.keys(cantidades).map(n => `${n} ${cantidades[n].toLocaleString()}`).join(' · ');
+        const html = repartos.filter(r => !r.entero || r.sobrante > 0).map(r => {
+          if(!r.entero){
+            return `<div class="ejec-excedente-item"><strong>${r.titulo}: la cantidad (${r.total.toLocaleString()}) debe ser un número entero.</strong>
+              <span>El gas no se puede partir. Corrígela para generar los planos.</span></div>`;
+          }
+          const exactas = Object.fromEntries(r.partes.map(p => [p.nombre, p.exacta]));
+          return `<div class="ejec-excedente-item${r.elegido ? ' listo' : ''}">
+              <strong>${r.elegido ? `${r.titulo}: el excedente queda en ${r.elegido}` : `${r.titulo}: ¿a quién se le pone el excedente de ${r.sobrante} MBTUD?`}</strong>
+              <span>${r.total.toLocaleString()} no se reparte en números enteros: ${texto(exactas)}</span>
+              <div class="ejec-excedente-opciones">${r.partes.map(p => `
+                <button type="button" class="${r.elegido === p.nombre ? 'activo' : ''}" aria-pressed="${r.elegido === p.nombre}" onclick="ejecucionPonerExcedente('${r.llave}','${p.nombre}')">
+                  <b>A ${p.nombre}</b><small>${texto(r.con(p.nombre))}</small>
+                </button>`).join('')}
+              </div></div>`;
+        }).join('');
+        ['', 'segas-'].forEach(pfx => {
+          const caja = document.getElementById(pfx + 'ejec-excedente');
+          if(!caja) return;
+          caja.innerHTML = html;
+          caja.hidden = !html;
+        });
+      }
+
+      // Si falta repartir algun excedente, el plano no sale: avisa y lleva a la pregunta.
+      function ejecucionFaltaExcedente(...planos){
+        const falta = planos.flatMap(p => ejecucionState.pendientes[p]);
+        if(!falta.length) return false;
+        ['', 'segas-'].forEach(pfx => {
+          const card = document.getElementById(pfx + 'ejec-card-parametros');
+          if(!card || card.offsetParent === null) return;
+          card.classList.remove('collapsed');
+          document.getElementById(pfx + 'ejec-excedente').scrollIntoView({block: 'center'});
+        });
+        alert(falta[0].entero
+          ? `Antes de generar el plano, escoge a quién se le pone el excedente de ${falta[0].titulo}.`
+          : `La cantidad de ${falta[0].titulo} debe ser un número entero. Corrígela para generar el plano.`);
+        return true;
       }
 
       function formatMbtu(val){
@@ -2769,8 +2835,20 @@
         ejecucionState.fechaFormatoNom = fechaNom;
         ejecucionState.fechaFormatoSlash = fechaSlash;
 
+        // Reparto en numeros enteros (pregunta por el excedente cuando el porcentaje da decimales)
+        const repGC = ejecucionRepartir('GC_SURTI', 'GasCaribe y Surtigas (compra)', L2, {MAUREL: 0.61, MKMS: 0.39});
+        const repEPM = ejecucionRepartir('EPM', 'EPM (compra)', L11, {MAUREL: 0.61, MKMS: 0.39});
+        const repUF = ejecucionRepartir('GC_SURTI_50', 'GasCaribe y Surtigas (venta y usuarios finales)', L2, {'SURTIGAS': 0.5, 'GASES DEL CARIBE': 0.5});
+        ejecucionState.pendientes = {
+          venta: [repUF].filter(r => r.pendiente).concat(repEPM.entero ? [] : [repEPM]),
+          base: [repGC, repEPM].filter(r => r.pendiente),
+          uf: [repGC, repEPM, repUF].filter(r => r.pendiente)
+        };
+        ejecucionRenderExcedentes(repGC.entero ? [repGC, repUF, repEPM] : [repGC, repEPM]);
+
         // 1. Calculate Ventas
         const ventasCalculadas = [];
+        let ordenGcSurti = 0;
         let totalVentaMBTU = 0;
         let totalVentaValor = 0;
 
@@ -2781,10 +2859,12 @@
           } else if(cv.regla_calculo === 'EPM'){
             cantAut = L11;
           } else if(cv.regla_calculo === 'GC_SURTI_50'){
-            cantAut = L2 / 2;
+            // El primer contrato es el de Surtigas (operacion 140012) y el segundo el de Gases del Caribe (140015)
+            cantAut = repUF.cantidades[ordenGcSurti === 0 ? 'SURTIGAS' : 'GASES DEL CARIBE'];
           } else {
             cantAut = 0;
           }
+          if(cv.regla_calculo === 'GC_SURTI_50') ordenGcSurti++;
           const valFact = cantAut * cv.precio;
           if(cv.activo !== false && cantAut > 0){
             totalVentaMBTU += cantAut;
@@ -2798,10 +2878,10 @@
         });
 
         // 2. Calculate Compras (Regla: Primero contratos con capacidades más altas, hasta llenarlas)
-        const targetMaurelGC = Math.round(L2 * 0.61 * 100) / 100;
-        const targetMkmsGC = Math.round(L2 * 0.39 * 100) / 100;
-        const targetMaurelEPM = Math.round(L11 * 0.61 * 100) / 100;
-        const targetMkmsEPM = Math.round(L11 * 0.39 * 100) / 100;
+        const targetMaurelGC = repGC.cantidades.MAUREL;
+        const targetMkmsGC = repGC.cantidades.MKMS;
+        const targetMaurelEPM = repEPM.cantidades.MAUREL;
+        const targetMkmsEPM = repEPM.cantidades.MKMS;
 
         // Clone contracts to allocate
         const allCompraContracts = ejecucionConfig.contratos_compra.map(c => ({
@@ -2865,7 +2945,7 @@
         const c4Qty = c4 ? c4.cantidad_asignada : 0;
         const c5Qty = c5 ? c5.cantidad_asignada : 0;
 
-        const cartagenaTarget = Math.round(L2 * 0.50 * 100) / 100;
+        const cartagenaTarget = repUF.cantidades.SURTIGAS;
         const cartagenaOthers = c3Qty + c4Qty + c5Qty;
         const c1Cartagena = Math.max(0, Math.min(c1Qty, cartagenaTarget - cartagenaOthers));
         const c1LaMami = Math.round((c1Qty - c1Cartagena) * 100) / 100;
@@ -2961,7 +3041,7 @@
         });
 
         // 4. Update UI Badges & Status Cards
-        const updateCheckBadge = (cardId, txtId, badgeId, target, actual, diff) => {
+        const updateCheckBadge = (cardId, txtId, badgeId, target, actual, diff, reparto) => {
           ['', 'segas-'].forEach(pfx => {
             const card = document.getElementById(pfx + cardId);
             const txt = document.getElementById(pfx + txtId);
@@ -2969,7 +3049,11 @@
             if(!card || !txt || !badge) return;
 
             txt.textContent = `Obj: ${target.toLocaleString()} | Asig: ${actual.toLocaleString()}`;
-            if(diff === 0){
+            if(reparto.pendiente){
+              card.className = 'ejec-check-card aviso';
+              badge.className = 'ejec-badge aviso';
+              badge.textContent = reparto.entero ? 'Pendiente' : 'No es entero';
+            } else if(diff === 0){
               card.className = 'ejec-check-card ok';
               badge.className = 'ejec-badge ok';
               badge.textContent = 'Dif: 0 ✓';
@@ -2981,10 +3065,10 @@
           });
         };
 
-        updateCheckBadge('card-check-r2', 'txt-check-r2', 'badge-check-r2', targetMaurelGC, sumaMaurelGC, diffR2);
-        updateCheckBadge('card-check-r3', 'txt-check-r3', 'badge-check-r3', targetMkmsGC, sumaMkmsGC, diffR3);
-        updateCheckBadge('card-check-r11', 'txt-check-r11', 'badge-check-r11', targetMaurelEPM, sumaMaurelEPM, diffR11);
-        updateCheckBadge('card-check-r12', 'txt-check-r12', 'badge-check-r12', targetMkmsEPM, sumaMkmsEPM, diffR12);
+        updateCheckBadge('card-check-r2', 'txt-check-r2', 'badge-check-r2', targetMaurelGC, sumaMaurelGC, diffR2, repGC);
+        updateCheckBadge('card-check-r3', 'txt-check-r3', 'badge-check-r3', targetMkmsGC, sumaMkmsGC, diffR3, repGC);
+        updateCheckBadge('card-check-r11', 'txt-check-r11', 'badge-check-r11', targetMaurelEPM, sumaMaurelEPM, diffR11, repEPM);
+        updateCheckBadge('card-check-r12', 'txt-check-r12', 'badge-check-r12', targetMkmsEPM, sumaMkmsEPM, diffR12, repEPM);
 
         // Update UF cards & button labels across both views
         ['', 'segas-'].forEach(pfx => {
@@ -3011,7 +3095,7 @@
             formatValorFacturado(v.valor_facturado)
           ].join(','));
         });
-        ejecucionState.ventaCSV = lineasVenta.join('\r\n');
+        ejecucionState.ventaCSV = ejecucionState.pendientes.venta.length ? '' : lineasVenta.join('\r\n');
 
         // Compra Base CSV:
         const lineasCompraBase = baseRows.map(b => [
@@ -3022,7 +3106,7 @@
           formatMbtu(b.cantidad),
           formatValorFacturado(b.valor_facturado)
         ].join(','));
-        ejecucionState.compraBaseCSV = lineasCompraBase.join('\r\n');
+        ejecucionState.compraBaseCSV = ejecucionState.pendientes.base.length ? '' : lineasCompraBase.join('\r\n');
 
         // Compra UF CSV:
         const lineasCompraUF = ufRows.map(u => [
@@ -3034,9 +3118,10 @@
           u.cod_mercado_rel,
           formatMbtu(u.cantidad_usuario)
         ].join(','));
-        ejecucionState.compraUfCSV = lineasCompraUF.join('\r\n');
+        ejecucionState.compraUfCSV = ejecucionState.pendientes.uf.length ? '' : lineasCompraUF.join('\r\n');
 
         // 6. Update Buttons labels & Previews
+        const vacio = (plano, texto) => ejecucionState.pendientes[plano].length ? '(Pendiente: falta repartir el excedente en números enteros)' : texto;
         ['', 'segas-'].forEach(pfx => {
           const lblVenta = document.getElementById(pfx + 'lbl-ejec-archivo-venta');
           if(lblVenta) lblVenta.textContent = `${fechaNom}.csv`;
@@ -3046,11 +3131,11 @@
           if(lblUf) lblUf.textContent = `${fechaNom}_UF.csv`;
 
           const prevVenta = document.getElementById(pfx + 'ejec-preview-venta-texto');
-          if(prevVenta) prevVenta.textContent = ejecucionState.ventaCSV || '(Sin registros autorizados)';
+          if(prevVenta) prevVenta.textContent = ejecucionState.ventaCSV || vacio('venta', '(Sin registros autorizados)');
           const prevBase = document.getElementById(pfx + 'ejec-preview-base-texto');
-          if(prevBase) prevBase.textContent = ejecucionState.compraBaseCSV || '(Sin registros)';
+          if(prevBase) prevBase.textContent = ejecucionState.compraBaseCSV || vacio('base', '(Sin registros)');
           const prevUf = document.getElementById(pfx + 'ejec-preview-uf-texto');
-          if(prevUf) prevUf.textContent = ejecucionState.compraUfCSV || '(Sin registros)';
+          if(prevUf) prevUf.textContent = ejecucionState.compraUfCSV || vacio('uf', '(Sin registros)');
         });
 
         // 7. Render Tables
@@ -3058,9 +3143,13 @@
         ejecucionRenderPlanosCompra(baseRows, ufRows);
       }
 
+      function ejecucionFilaPendiente(columnas){
+        return `<tr><td colspan="${columnas}" style="text-align:center;color:#92400e;background:#fffbeb;padding:12px">Pendiente: falta repartir el excedente en números enteros (arriba, en Parámetros del Reporte)</td></tr>`;
+      }
+
       function ejecucionRenderVentas(ventas, totalMBTU, totalValor){
         const ventasActivas = ventas.filter(v => v.activo !== false && v.cantidad_autorizada > 0);
-        const rowsHtml = (ventasActivas.length === 0)
+        const rowsHtml = ejecucionState.pendientes.venta.length ? ejecucionFilaPendiente(9) : (ventasActivas.length === 0)
           ? `<tr><td colspan="9" style="text-align:center;color:#64748b;padding:12px">No hay contratos de venta activos</td></tr>`
           : ventasActivas.map(v => `
             <tr style="font-weight:600">
@@ -3097,7 +3186,7 @@
       }
 
       function ejecucionRenderPlanosCompra(baseRows, ufRows){
-        const baseHtml = baseRows.map(b => `
+        const baseHtml = ejecucionState.pendientes.base.length ? ejecucionFilaPendiente(6) : baseRows.map(b => `
           <tr>
             <td><strong>${b.consecutivo}</strong></td>
             <td>${b.id}</td>
@@ -3108,7 +3197,7 @@
           </tr>
         `).join('');
 
-        const ufHtml = ufRows.map(u => `
+        const ufHtml = ejecucionState.pendientes.uf.length ? ejecucionFilaPendiente(9) : ufRows.map(u => `
           <tr>
             <td><strong>${u.consecutivo}</strong></td>
             <td>${u.cod_demanda}</td>
@@ -3144,6 +3233,7 @@
       }
 
       function ejecucionDescargarVenta(){
+        if(ejecucionFaltaExcedente('venta')) return;
         if(!ejecucionState.ventaCSV){
           alert('No hay registros de venta para exportar.');
           return;
@@ -3153,6 +3243,7 @@
       }
 
       function ejecucionDescargarCompraBase(){
+        if(ejecucionFaltaExcedente('base')) return;
         if(!ejecucionState.compraBaseCSV){
           alert('No hay registros de compra para exportar.');
           return;
@@ -3162,6 +3253,7 @@
       }
 
       function ejecucionDescargarCompraUF(){
+        if(ejecucionFaltaExcedente('uf')) return;
         if(!ejecucionState.compraUfCSV){
           alert('No hay registros de usuarios finales para exportar.');
           return;
@@ -3171,6 +3263,7 @@
       }
 
       async function ejecucionDescargarZip(){
+        if(ejecucionFaltaExcedente('venta', 'base', 'uf')) return;
         if(typeof JSZip === 'undefined'){
           alert('Error: La librería JSZip no está disponible.');
           return;
@@ -3199,6 +3292,7 @@
       }
 
       function ejecucionCopiarTexto(tipo, btn){
+        if(ejecucionFaltaExcedente(tipo)) return;
         let texto = '';
         if(tipo === 'venta') texto = ejecucionState.ventaCSV;
         else if(tipo === 'base') texto = ejecucionState.compraBaseCSV;

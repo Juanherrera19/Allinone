@@ -98,7 +98,7 @@ Al abrir el portal se ve la fecha y quién está de turno esta semana, con el d�
 
 Primera opción del menú: las tareas del día, para ir marcando lo que ya se hizo. Muestra cuántas van y cada día empieza vacía sola; «Deseleccionar todo» la vacía en cualquier momento. Lo marcado se guarda en el navegador (`localStorage`, clave `todo_list`), así que no se comparte entre equipos ni con el celular. Las tareas están en `TODO_GRUPOS`, en `docs/js/todo-list.js`; las que son de una empresa la llevan en `empresa` y sale en negrita y entre paréntesis.
 
-**Al modificar el inicio, el to do list, el calendario o `portal.js`:** en `docs/index.html` se cargan con un número de versión (`?v=…`). Si cambias alguno, sube ese número en sus líneas para que los navegadores no mezclen la página nueva con el archivo viejo guardado en caché (GitHub Pages deja guardar los archivos hasta 10 minutos).
+**Al modificar el inicio, el to do list, el calendario, `portal.js` o `portal.css`:** en `docs/index.html` se cargan con un número de versión (`?v=…`). Si cambias alguno, sube ese número en sus líneas para que los navegadores no mezclen la página nueva con el archivo viejo guardado en caché (GitHub Pages deja guardar los archivos hasta 10 minutos).
 
 ### Diario
 
@@ -117,7 +117,7 @@ Primera opción del menú: las tareas del día, para ir marcando lo que ya se hi
 | Indicadores | En preparación. |
 | Resumen operativo | *Externa.* Tablero de resumen de operación. |
 | Precio de Bolsa (MANUAL) | Carga el `.txt` de XM (o 24 valores, o un JSON `{"serie": [...]}`), grafica el día y marca las horas que superan el umbral (95 % del precio de escasez). Permite actualizar el precio de escasez local o en el servidor. |
-| Ejecución contratos Venta y Compra | Genera los CSV oficiales diarios para SEGAS (BMC) a partir de la fecha de gas (D-1) y las cantidades de GasCaribe/Surtigas y EPM. Incluye el plano base de compra y el de usuarios finales (UF). La configuración de contratos se guarda en el navegador y se puede exportar o importar como `contratos_config.json`. |
+| Ejecución contratos Venta y Compra | Genera los CSV oficiales diarios para SEGAS (BMC) a partir de la fecha de gas (D-1) y las cantidades de GasCaribe/Surtigas y EPM. Incluye el plano base de compra y el de usuarios finales (UF). Las cantidades siempre salen en números enteros: si el reparto (61/39 en compra, 50/50 en venta y usuarios finales) da decimales, avisa y pregunta a quién se le pone el excedente, y no deja sacar los planos hasta que se escoja. La configuración de contratos se guarda en el navegador y se puede exportar o importar como `contratos_config.json`. |
 | Despacho Nal_Ties (MANUAL) | Procesa el `.txt` del despacho diario y calcula el consumo de gas equivalente (tablas de procesamiento y datos reales). |
 
 ### Facturación y cálculos
