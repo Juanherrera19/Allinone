@@ -759,6 +759,65 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
         border-color: #fca5a5;
         background: #fef2f2;
       }
+      .ejec-check-card.aviso {
+        border-color: #fcd34d;
+        background: #fffbeb;
+      }
+      .ejec-excedente {
+        display: grid;
+        gap: 10px;
+        margin-top: 14px;
+      }
+      .ejec-excedente[hidden] {
+        display: none;
+      }
+      .ejec-excedente-item {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 12px 14px;
+        border: 1.5px solid #f59e0b;
+        border-radius: 8px;
+        background: #fffbeb;
+        color: #78350f;
+        font-size: 13.5px;
+      }
+      .ejec-excedente-item.listo {
+        border-color: #86efac;
+        background: #f0fdf4;
+        color: #166534;
+      }
+      .ejec-excedente-opciones {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 4px;
+      }
+      .ejec-excedente-opciones button {
+        flex: 1 1 220px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 9px 12px;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 8px;
+        background: #fff;
+        color: #0f172a;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .ejec-excedente-opciones button:hover {
+        border-color: #0284c7;
+      }
+      .ejec-excedente-opciones button.activo {
+        border-color: #16a34a;
+        background: #dcfce7;
+      }
+      .ejec-excedente-opciones small {
+        font-size: 12.5px;
+        color: #475569;
+      }
       .ejec-check-title {
         font-size: 12px;
         font-weight: 700;
@@ -785,6 +844,10 @@ main { flex: 1; min-width: 0; padding: 20px 144px 20px 20px; overflow: auto }
       .ejec-badge.ok {
         background: #dcfce7;
         color: #166534;
+      }
+      .ejec-badge.aviso {
+        background: #fef3c7;
+        color: #92400e;
       }
       .ejec-badge.error {
         background: #fee2e2;
