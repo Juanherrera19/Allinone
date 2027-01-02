@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Facturas Compra · GEAM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+  <main class="max-w-6xl mx-auto p-4 md:p-6 space-y-5">
+
+    <header>
+      <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2"><i data-lucide="file-search" class="w-6 h-6 text-blue-600"></i>Facturas Compra</h1>
+      <p class="text-sm text-slate-600 mt-1">Lee las facturas de compra en PDF, las compara con <strong>FACT COMPRA</strong> y con <strong>FACTURAS PR PAGOS</strong>, y te muestra lo que falta o no cuadra. Tú apruebas cada cambio. <strong>La herramienta no modifica tus Excel:</strong> te entrega las filas aprobadas, listas para pegar, y el registro de lo que decidiste.</p>
+      <p class="text-xs text-slate-500 mt-1">Todo se procesa en este equipo; los archivos no se suben a ningún servidor.</p>
+    </header>
+
+    <!-- 1. Archivos -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-sm">
+      <h2 class="font-semibold text-slate-800 mb-3">1. Carga los archivos</h2>
+      <div class="grid md:grid-cols-3 gap-3">
+        <div id="zonaPdfs" class="border-2 border-dashed border-slate-300 rounded-xl p-4 transition">
+          <div class="text-sm font-semibold">Facturas en PDF</div>
+          <p class="text-xs text-slate-500 mb-2">Varios PDF, una carpeta completa o un ZIP. También puedes arrastrarlos aquí.</p>
+          <div class="flex flex-wrap gap-2">
+            <label class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer">Elegir PDF o ZIP<input id="inputPdfs" type="file" accept=".pdf,.zip" multiple class="hidden"></label>
+            <label class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer">Elegir carpeta<input id="inputCarpeta" type="file" webkitdirectory multiple class="hidden"></label>
+            <button onclick="limpiarPdfs()" class="px-2 py-1.5 text-xs text-slate-500 underline">Quitar</button>
+          </div>
+          <p id="pdfsInfo" class="text-xs text-slate-600 mt-2">Ningún PDF cargado</p>
+        </div>
+        <div class="border border-slate-200 rounded-xl p-4">
+          <div class="text-sm font-semibold">FACT COMPRA (.xlsx)</div>
+          <p class="text-xs text-slate-500 mb-2">Un renglón por concepto. Obligatorio.</p>
+          <label class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer inline-block">Elegir Excel<input id="inputFc" type="file" accept=".xlsx,.xlsm,.xls" class="hidden"></label>
+          <p id="fcInfo" class="text-xs text-slate-600 mt-2">Sin cargar</p>
+        </div>
+        <div class="border border-slate-200 rounded-xl p-4">
+          <div class="text-sm font-semibold">FACTURAS PR PAGOS (.xlsx)</div>
+          <p class="text-xs text-slate-500 mb-2">Una fila por factura. Opcional. Servitranscaribe y Trans R no van aquí.</p>
+          <label class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer inline-block">Elegir Excel<input id="inputPr" type="file" accept=".xlsx,.xlsm,.xls" class="hidden"></label>
+          <p id="prInfo" class="text-xs text-slate-600 mt-2">Sin cargar</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-end gap-3 mt-4">
+        <label class="text-xs text-slate-600">Año a revisar
+          <select id="anio" class="block mt-1 border border-slate-300 rounded-lg px-2 py-1.5 text-sm"></select>
+        </label>
+        <button id="btnAnalizar" onclick="analizar()" disabled class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-semibold flex items-center gap-2"><i data-lucide="scan-search" class="w-4 h-4"></i>Revisar facturas</button>
+      </div>
+      <div id="progreso" class="hidden mt-3 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"><span id="progresoTexto">…</span></div>
+      <p class="text-[11px] text-slate-500 mt-2">Las páginas escaneadas se leen con OCR y pueden tardar unos segundos cada una. Las cifras leídas de un escaneo siempre hay que confirmarlas en la imagen con el botón «Ver PDF».</p>
+    </section>
+
+    <!-- 2. Resultados -->
+    <section id="seccionResultados" class="hidden space-y-4">
+      <div id="resumen" class="grid grid-cols-2 md:grid-cols-6 gap-2"></div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="font-semibold text-slate-800">2. Revisa los hallazgos uno por uno <span id="contadorHallazgos" class="text-xs font-normal text-slate-500"></span></h2>
+          <button onclick="irSiguientePendiente()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">Ir al siguiente pendiente</button>
+        </div>
+        <div class="flex flex-wrap gap-2 mb-3">
+          <select id="filtroTipo" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs"></select>
+          <select id="filtroEstado" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs">
+            <option value="">Todos los estados</option>
+            <option value="pendiente" selected>Pendientes</option>
+            <option value="aprobado">Aprobados</option>
+            <option value="rechazado">No aplicados</option>
+            <option value="revisado">Revisados</option>
+          </select>
+          <input id="filtroTexto" placeholder="Buscar factura o empresa" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs flex-1 min-w-[180px]">
+        </div>
+        <p class="text-[11px] text-slate-500 mb-3">Puedes corregir cualquier dato de la propuesta antes de aprobar. Aprobar no cambia el Excel: solo guarda la decisión para la descarga del paso 3.</p>
+        <div id="listaHallazgos" class="space-y-3"></div>
+        <div id="desconocidosBox" class="hidden mt-4 bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <div class="text-sm font-semibold text-slate-700">Páginas que no pude identificar</div>
+          <p class="text-xs text-slate-500">No encontré la empresa o el número de factura. Revísalas a mano.</p>
+          <ul id="listaDesconocidos" class="text-xs text-slate-600 list-disc ml-5 mt-1"></ul>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-sm">
+        <h2 class="font-semibold text-slate-800 mb-2">3. Descarga lo aprobado</h2>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="descargarCambios()" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>Cambios aprobados (Excel)</button>
+          <button onclick="descargarRegistro()" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"><i data-lucide="scroll-text" class="w-4 h-4"></i>Registro de cambios</button>
+          <button onclick="descargarZip()" class="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1"><i data-lucide="folder-tree" class="w-4 h-4"></i>PDF ordenados por mes y empresa (ZIP)</button>
+          <button onclick="borrarRegistro()" class="px-3 py-2 rounded-lg text-xs text-slate-500 underline">Borrar registro</button>
+        </div>
+        <p id="registroInfo" class="text-xs text-slate-500 mt-2"></p>
+        <ul class="text-[11px] text-slate-500 mt-2 list-disc ml-5 space-y-0.5">
+          <li>El Excel de cambios trae una hoja por archivo: filas para <em>agregar</em> (mismas columnas del Excel) y celdas para <em>corregir</em> (fila, columna, lo que dice hoy y lo que debe quedar).</li>
+          <li>Pega las filas nuevas dentro de la tabla del Excel, en el lugar de su fecha; las columnas con fórmula se llenan solas.</li>
+          <li>El ZIP separa cada factura en su propio PDF: <code>1. ENERO/EMPRESA/NÚMERO.pdf</code>.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- Vista del PDF -->
+  <div id="modalPdf" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3" onclick="if(event.target===this)cerrarModal()">
+    <div class="bg-white rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col">
+      <div class="flex items-center justify-between px-4 py-2 border-b border-slate-200">
+        <div id="modalTitulo" class="text-sm font-semibold truncate"></div>
+        <button onclick="cerrarModal()" class="px-3 py-1 rounded-lg bg-slate-100 text-sm">Cerrar</button>
+      </div>
+      <div id="modalPaginas" class="overflow-auto p-3"></div>
+    </div>
+  </div>
+
+  <script src="js/proveedores.js"></script>
+  <script src="js/lectura.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

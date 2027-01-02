@@ -41,6 +41,7 @@ ALL IN ONE/
 │   │   └── inicio.js                     Pantalla de inicio: fecha y quién está de turno (usa los dos anteriores)
 │   ├── data/                         Datos que lee el portal (precio_actual.json, historico.json, catálogos)
 │   ├── facturacion-venta/            Gestor de facturas y notas crédito   (tiene README propio)
+│   ├── facturas-compra/              Conciliación de facturas de compra   (tiene README propio)
 │   ├── planos-promigas/              Planos de capacidad Promigas          (tiene README propio)
 │   └── planos-sui/                   Planos de información comercial SUI   (tiene README propio)
 │
@@ -80,7 +81,7 @@ ALL IN ONE/
 | Pantalla de inicio | `docs/js/inicio.js` y `docs/css/inicio.css` |
 | Calendario de turnos (personas y colores por defecto, festivos, regla de entrega) | `docs/js/calendario-turnos.js` y `docs/css/calendario-turnos.css` |
 | Precio de bolsa, despacho, multidespacho, ejecución de contratos, menú | `docs/js/portal.js` |
-| Facturación venta, Planos SUI, Planos Promigas | Su carpeta dentro de `docs/` |
+| Facturación venta, Facturas compra, Planos SUI, Planos Promigas | Su carpeta dentro de `docs/` |
 
 Los archivos de `docs/js/` se cargan en el orden de la lista de arriba y comparten las mismas variables y funciones, como si fueran uno solo. No hay que cambiar ese orden: `arranque.js` usa funciones de los archivos anteriores y `multiprecio.js` y `segas-cantidades.js` usan las de `portal.js` y `registro-operativo.js`, y `todo-list.js` e `inicio.js` usan las de `calendario-turnos.js`.
 
@@ -125,6 +126,7 @@ Primera opción del menú: las tareas del día, para ir marcando lo que ya se hi
 | Herramienta | Qué hace |
 | :--- | :--- |
 | Facturación venta | Gestor de facturas y notas crédito: lee Excel, divide y organiza PDF, empaqueta en ZIP y muestra un tablero. Los PDF sin texto (impresos como imagen) se leen con OCR y cada total se verifica contra "Valor en Letras". Si la factura no trae Cantidad o la nota no trae Vr. Unitario, se calcula con Vr. Total. Ver [docs/facturacion-venta/README.md](docs/facturacion-venta/README.md). |
+| Facturas compra | Concilia las facturas de compra en PDF (también escaneadas, con OCR) con FACT COMPRA y FACTURAS PR PAGOS: encuentra facturas faltantes, duplicadas, valores, unitarios, fechas y proveedores que no cuadran. Cada cambio se aprueba uno por uno; no modifica los Excel, entrega las filas aprobadas, el registro de cambios y un ZIP con los PDF ordenados por mes y empresa. Ver [docs/facturas-compra/README.md](docs/facturas-compra/README.md). |
 | Calculadora SNT | *Externa.* Calculadora de tarifas del Sistema Nacional de Transporte. |
 
 ### Archivos planos
@@ -161,7 +163,7 @@ Muestra los turnos de cada año desde 2026 (los años anteriores no se muestran)
 - **Exportar PDF:** abre la ventana de impresión del navegador con el año en 4 hojas A4 horizontales de 3 meses cada una (enero a marzo, abril a junio, julio a septiembre, octubre a diciembre), con la leyenda y el resumen del año. Ahí se elige «Guardar como PDF».
 - **Dónde se guarda:** en el navegador (`localStorage`, clave `calendario_turnos`). Para ver lo mismo en otro equipo, se exporta la configuración a `calendario_turnos.json` y se importa allá.
 
-Facturación venta, Planos Promigas y Planos SUI son aplicaciones independientes que el portal muestra dentro de un `iframe`. Cada una puede publicarse o abrirse por separado.
+Facturación venta, Facturas compra, Planos Promigas y Planos SUI son aplicaciones independientes que el portal muestra dentro de un `iframe`. Cada una puede publicarse o abrirse por separado.
 
 ---
 
