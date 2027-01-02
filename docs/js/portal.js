@@ -1254,6 +1254,12 @@
           boxShadow: '0 4px 14px rgba(15, 23, 42, 0.25)',
           html: makeBrandHtml('Facturación venta', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#93c5fd"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="m9 15 2 2 4-4"></path></svg>')
         },
+        'facturas-compra': {
+          title: 'Facturas compra',
+          background: 'linear-gradient(135deg, #022c22 0%, #065f46 50%, #059669 100%)',
+          boxShadow: '0 4px 14px rgba(2, 44, 34, 0.25)',
+          html: makeBrandHtml('Facturas compra', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#6ee7b7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><circle cx="11" cy="15" r="2.5"></circle><path d="m13 17 2 2"></path></svg>')
+        },
         'planos-sui': {
           title: 'Planos SUI',
           background: 'linear-gradient(135deg, #062c26 0%, #047857 50%, #10b981 100%)',
@@ -1365,6 +1371,7 @@
         const planosSegas = tool === 'planos-segas';
         const planosPromigas = tool === 'planos-promigas';
         const facturacionVenta = tool === 'facturacion-venta';
+        const facturasCompra = tool === 'facturas-compra';
         const planosSui = tool === 'planos-sui';
 
         const isRegistro = Boolean(tool && tool.startsWith('registro-'));
@@ -1394,6 +1401,7 @@
         if(segasTool) segasTool.hidden = !planosSegas;
         document.getElementById('planos-promigas-tool').hidden = !planosPromigas;
         document.getElementById('facturacion-venta-tool').hidden = !facturacionVenta;
+        document.getElementById('facturas-compra-tool').hidden = !facturasCompra;
         document.getElementById('planos-sui-tool').hidden = !planosSui;
         document.getElementById('nominacion-tool').hidden = tool !== 'nominacion';
         document.getElementById('registro-tool').hidden = !isRegistro;
@@ -1417,6 +1425,7 @@
         if(btnSegas) btnSegas.classList.toggle('active', planosSegas);
         document.getElementById('btn-planos-promigas').classList.toggle('active', planosPromigas);
         document.getElementById('btn-facturacion-venta').classList.toggle('active', facturacionVenta);
+        document.getElementById('btn-facturas-compra').classList.toggle('active', facturasCompra);
         document.getElementById('btn-planos-sui').classList.toggle('active', planosSui);
         document.getElementById('btn-nominacion').classList.toggle('active', tool === 'nominacion');
         document.getElementById('btn-registro-atk').classList.toggle('active', tool === 'registro-atk');
@@ -1457,6 +1466,7 @@
 
       document.getElementById('btn-planos-promigas').addEventListener('click', ()=>selectTool('planos-promigas'));
       document.getElementById('btn-facturacion-venta').addEventListener('click', ()=>selectTool('facturacion-venta'));
+      document.getElementById('btn-facturas-compra').addEventListener('click', ()=>selectTool('facturas-compra'));
       document.getElementById('btn-planos-sui').addEventListener('click', ()=>selectTool('planos-sui'));
 
       document.getElementById('btn-nominacion').addEventListener('click', ()=>selectTool('nominacion'));
